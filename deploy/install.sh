@@ -44,8 +44,19 @@ fi
 
 if [ ! -f .env ]; then
   echo "==> Creating settings (.env)"
-  read -r -p "Web address for the platform [admin.aiacnb.ca]: " DOMAIN
-  DOMAIN=${DOMAIN:-admin.aiacnb.ca}
+  # Without a DNS record yet, a free address made from this server's IP works
+  # right away (e.g. 159-203-12-34.sslip.io). Switch later with deploy/change-address.sh.
+  IP=$(curl -fsS --max-time 3 http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address 2>/dev/null \
+    || curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)
+  if printf '%s' "$IP" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then
+    SUGGESTED="$(printf '%s' "$IP" | tr . -).sslip.io"
+    echo "  No DNS record yet? Press Enter to use the temporary address ${SUGGESTED}."
+    echo "  If admin.aiacnb.ca already points to this server, type admin.aiacnb.ca instead."
+  else
+    SUGGESTED=admin.aiacnb.ca
+  fi
+  read -r -p "Web address for the platform [${SUGGESTED}]: " DOMAIN
+  DOMAIN=${DOMAIN:-$SUGGESTED}
   read -r -p "CEO email (first login) [ceo@aiacnb.ca]: " CEO_EMAIL
   CEO_EMAIL=${CEO_EMAIL:-ceo@aiacnb.ca}
   read -r -p "CEO full name: " CEO_NAME
@@ -70,4 +81,8 @@ docker compose up -d --build
 DOMAIN=$(grep '^DOMAIN=' .env | cut -d= -f2)
 echo
 echo "Done. Open https://${DOMAIN} in a browser."
-echo "The HTTPS certificate is requested automatically; this works once the DNS record for ${DOMAIN} points to this server."
+case "$DOMAIN" in
+  *.sslip.io) echo "This is a temporary address. Once admin.aiacnb.ca points here, run: sudo bash deploy/change-address.sh admin.aiacnb.ca" ;;
+  *) echo "The HTTPS certificate is requested automatically; this works once the DNS record for ${DOMAIN} points to this server." ;;
+esac
+echo "To show the platform with sample data: sudo bash deploy/demo.sh load"

@@ -1,5 +1,7 @@
 # Runs the platform behind Caddy, which obtains and renews the HTTPS
 # certificate automatically. Settings come from the .env file (see .env.example).
+name: aiacnb
+
 services:
   app:
     build: .

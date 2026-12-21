@@ -14,7 +14,7 @@ This guide takes the platform from this repository to a secure address such as *
 
 - [ ] 1. Create the DigitalOcean account
 - [ ] 2. Create the server (a "Droplet")
-- [ ] 3. Add the web address (DNS record)
+- [ ] 3. Add the web address (DNS record). **Optional for now:** skip it and use a free temporary address
 - [ ] 4. Open the server console
 - [ ] 5. Download the platform onto the server
 - [ ] 6. Install and start
@@ -46,6 +46,8 @@ Click **Create → Droplets**, then choose:
 Click **Create Droplet**. After about a minute it shows an **IP address** such as `159.203.12.34`. **Write it down.**
 
 ## 3. Add the web address (DNS record)
+
+> **Want to show the platform before this is done?** Skip this step. In step 6, press Enter to accept the temporary address the install suggests, such as `159-203-12-34.sslip.io` (your IP with dashes). It works from any laptop or phone, with HTTPS, right away. Add the record below whenever you're ready, then switch with one command (see "Switching to admin.aiacnb.ca" below). Records are kept.
 
 Whoever manages the **aiacnb.ca** domain needs to add **one record**. That's usually the company that hosts the current website, or wherever the domain was bought.
 
@@ -107,7 +109,7 @@ cd /opt/aiacnb && bash deploy/install.sh
 
 It asks three questions:
 
-1. **Web address:** press Enter to accept `admin.aiacnb.ca`, or type your own.
+1. **Web address:** press Enter to accept the suggested temporary address (`…sslip.io`), or type `admin.aiacnb.ca` if the DNS record from step 3 is already in place.
 2. **CEO email:** the CEO's address. This will be their login.
 3. **CEO full name.**
 
@@ -122,13 +124,39 @@ It then installs everything, which takes 3–6 minutes. At the end it shows:
 
 ## 7. First sign-in and set-up
 
-1. Open **https://admin.aiacnb.ca**. If the browser can't reach it yet, the DNS record from step 3 isn't active yet. Wait and try again; see Troubleshooting.
+1. Open the address the install printed at the end, for example **https://159-203-12-34.sslip.io** or **https://admin.aiacnb.ca**. If you used admin.aiacnb.ca and the browser can't reach it, the DNS record from step 3 isn't active yet. Wait and try again; see Troubleshooting.
 2. Sign in with the CEO email and the temporary password, then choose your own password.
 3. **Paramètres / Settings:** check the organization name, fiscal-year start month, HST rates and budget categories.
 4. **Comptes utilisateurs / User accounts:** create an account for each person with the right role. Give each person their temporary password **privately**, in person or by phone, not by email.
 5. Start adding real information: funders first, then applications, projects and programs.
 
-⚠️ Do **not** run `npm run seed:demo` on this server. It is only for trying the platform with sample data.
+### Showing the platform with sample data
+
+To present the platform before real use, fill it with sample funders, applications, projects, expenses and tasks:
+
+```bash
+cd /opt/aiacnb && bash deploy/demo.sh load
+```
+
+Sign in as any role with the password `Demo2026`: `ceo@`, `admin@`, `finance@`, `pm@`, `intern@`, `intern2@` or `board@aiacnb.ca`. Signing in as different roles shows what each person sees. (If you chose `ceo@aiacnb.ca` as the CEO email at install, that account keeps the install password.)
+
+⚠️ Anyone who knows `Demo2026` can sign in to these sample accounts, so **don't enter real information yet**. When you're ready for real use, erase everything:
+
+```bash
+cd /opt/aiacnb && bash deploy/demo.sh erase
+```
+
+This deletes all records and receipts. Only the CEO account from the install is created again, with its install password. To see that password again: `grep PASSWORD /opt/aiacnb/.env`.
+
+### Switching to admin.aiacnb.ca
+
+Once the DNS record from step 3 is active (check at [dnschecker.org](https://dnschecker.org)), run:
+
+```bash
+cd /opt/aiacnb && bash deploy/change-address.sh admin.aiacnb.ca
+```
+
+Records are kept. Everyone signs in again at the new address; the old temporary address stops working.
 
 ## 8. Turn on monitoring (optional)
 
@@ -201,6 +229,7 @@ Anyone else's password is reset by the CEO, in **User accounts**.
 ## Troubleshooting
 
 - **"This site can't be reached", or a certificate warning.** The DNS record isn't active yet or has the wrong IP. Check it at [dnschecker.org](https://dnschecker.org) by searching `admin.aiacnb.ca`; it should show the Droplet's IP. Once it does, run `cd /opt/aiacnb && docker compose restart caddy` and wait a minute.
+- **Certificate warning on the temporary `…sslip.io` address.** The free certificate service limits how many certificates it gives out for sslip.io each week, because many people share it. Wait an hour and run `cd /opt/aiacnb && docker compose restart caddy`. If it still fails, use the same address with `nip.io` instead of `sslip.io`: `bash deploy/change-address.sh 159-203-12-34.nip.io` (with your IP).
 - **The install stopped with an error.** Run `cd /opt/aiacnb && bash deploy/install.sh` again. It's safe to repeat. If it fails again, copy the last 20 lines of the output and send them to whoever supports the platform.
 - **The page loads but shows an error.** Run `docker compose logs --tail 100 app` (from `/opt/aiacnb`) and send the output to whoever supports the platform.
 
