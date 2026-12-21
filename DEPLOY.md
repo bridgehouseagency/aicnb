@@ -1,135 +1,144 @@
-# Putting the AIAC-NB platform online
+# Putting the AIAC-NB platform online — DigitalOcean (Toronto)
 
-This guide takes the platform from this repository to a secure web address such as **https://admin.aiacnb.ca**. It takes about an hour, and every command is given in full below. It helps to have someone comfortable with a terminal, but they don't need to be a developer.
+This guide takes the platform from this repository to a secure address such as **https://admin.aiacnb.ca**. It runs on a DigitalOcean server in **Toronto**, so your records stay in Canada.
 
-## What you will end up with
+- **Time needed:** about 1 hour, done once.
+- **Skills needed:** careful copy and paste. Everything happens in your web browser, so there's nothing to install on your computer.
+- **Cost:** new DigitalOcean accounts get a **free trial credit ($200 USD for 60 days** at the time of writing — check the [current offer](https://try.digitalocean.com/freetrialoffer)). After that, the server costs roughly **$6 USD/month**, plus about 20% for weekly backups. Check prices on the signup page; they change.
 
-- A small virtual server in a **Canadian data centre** (Toronto or Montreal). Records about community members, staff and finances stay in Canada.
-- The platform running in Docker, behind **Caddy**, which gets and renews the HTTPS certificate on its own.
-- **Automatic daily backups** on the server (the last 30 are kept), plus full backups you can download from the platform.
-- Automatic security updates for the server, and a firewall that only lets web traffic and SSH in.
-- One command to install updates, and one to restore a backup.
-
-## Before you start
-
-You need:
-
-1. **A hosting account** with one of these:
-   - **DigitalOcean**, *Toronto* region (TOR1). Recommended.
-   - **AWS Lightsail**, *Canada (Central)* / Montreal region.
-
-   Avoid hosts that only offer US or European data centres if you want the data to stay in Canada.
-2. **Access to the DNS settings for aiacnb.ca.** This is usually wherever the domain was bought, or the company that hosts the current website. You will add one record.
-3. **Access to the GitHub repository** `bridgehouseagency/aicnb`.
-
-### Expected cost
-
-Check the current prices on the host's pricing page before you sign up, because they change. At the time of writing:
-
-- A basic server with **1 GB of memory** is enough for a team of this size. On DigitalOcean that starts at about **$6–12 USD a month**.
-- Turning on the host's **automatic server backups** adds about 20–30% to that price.
+> 📅 **As soon as you sign up, put a reminder in your calendar for day 50 of the trial.** You'll decide then whether to keep paying DigitalOcean or move (see "Moving to another host" at the end).
 
 ---
 
-## Step 1 — Create the server
+## Checklist
 
-**DigitalOcean:** Create → Droplets.
+- [ ] 1. Create the DigitalOcean account
+- [ ] 2. Create the server (a "Droplet")
+- [ ] 3. Add the web address (DNS record)
+- [ ] 4. Open the server console
+- [ ] 5. Download the platform onto the server
+- [ ] 6. Install and start
+- [ ] 7. First sign-in and set-up
+- [ ] 8. Turn on monitoring (optional, 5 minutes)
+
+---
+
+## 1. Create the DigitalOcean account
+
+1. Go to the [DigitalOcean free trial page](https://try.digitalocean.com/freetrialoffer) and sign up. Use an **organization email** that will still work if staff change, for example `admin@aiacnb.ca`. Don't use someone's personal address.
+2. Add a payment method when asked. The trial credit is used first.
+3. Turn on **two-factor authentication**: avatar (top right) → **My Account** → **Security**.
+
+## 2. Create the server
+
+Click **Create → Droplets**, then choose:
 
 | Setting | Choose |
 |---|---|
-| Region | **Toronto** |
-| Image | **Ubuntu 24.04 LTS** |
-| Size | Basic, Regular, **1 GB RAM / 1 CPU** (or 2 GB for more headroom) |
-| Backups | **Enable** (weekly or daily) |
-| Authentication | **SSH key** (safer than a password) |
-| Hostname | `aiacnb-admin` |
+| **Region** | **Toronto** (TOR1) |
+| **Image** | **Ubuntu 24.04 (LTS) x64** |
+| **Droplet type** | **Basic** |
+| **CPU options** | **Regular** → the **1 GB / 1 CPU** plan (about $6/month) |
+| **Backups** | **Enable automated backups** → **Weekly** is fine to start |
+| **Authentication** | **Password**. Choose a long password and save it in a password manager. You will rarely need it, because the browser console logs you in. |
+| **Hostname** | `aiacnb-admin` |
 
-**AWS Lightsail:** Create instance.
+Click **Create Droplet**. After about a minute it shows an **IP address** such as `159.203.12.34`. **Write it down.**
 
-| Setting | Choose |
-|---|---|
-| Region | **Canada (Central)** |
-| Platform | Linux/Unix |
-| Blueprint | OS only, **Ubuntu 24.04** |
-| Plan | **1 GB or 2 GB** |
+## 3. Add the web address (DNS record)
 
-On Lightsail, also do these two things:
-- Under **Networking**, attach a **static IP** and add firewall rules for **HTTPS (443)** and **HTTP (80)**.
-- Turn on **automatic snapshots**.
+Whoever manages the **aiacnb.ca** domain needs to add **one record**. That's usually the company that hosts the current website, or wherever the domain was bought.
 
-Write down the server's **public IP address**.
-
-## Step 2 — Point the web address at the server
-
-In the DNS settings for **aiacnb.ca**, add:
-
-| Type | Name / Host | Value | TTL |
+| Type | Name / Host | Value / Points to | TTL |
 |---|---|---|---|
-| A | `admin` | *the server's IP address* | 3600 (or default) |
+| **A** | `admin` | *the Droplet's IP address* | default (or 3600) |
 
-This creates **admin.aiacnb.ca** and leaves the public website untouched. It can take a few minutes, sometimes an hour, to start working.
+This creates **admin.aiacnb.ca** without touching the public website. It usually starts working within minutes, but it can take up to a few hours. You can carry on with the next steps while you wait.
 
-## Step 3 — Connect to the server
+> To use a different address, replace `admin.aiacnb.ca` with it in step 6.
 
-On a Mac or Linux computer, open Terminal. On Windows, open PowerShell. Then run:
+## 4. Open the server console
 
-```bash
-ssh root@SERVER_IP
-```
+In DigitalOcean, click your Droplet → **Access** (left menu) → **Launch Droplet Console**.
 
-On Lightsail the user is `ubuntu` instead of `root`, or you can use the "Connect" button in the console.
+A black terminal window opens in your browser, already logged in as `root`. Do all the following steps there.
 
-## Step 4 — Download the platform onto the server
+- **To paste:** right-click → Paste, or Ctrl+Shift+V (⌘V on Mac).
+- **To run a command:** paste it and press Enter.
 
-The repository is private, so the server needs read-only permission to download it. Create a key on the server:
+## 5. Download the platform onto the server
 
-```bash
-ssh-keygen -t ed25519 -f ~/.ssh/aiacnb_deploy -N ""
-```
+The code is in a **private** GitHub repository, so the server needs a read-only "deploy key" to download it.
 
-```bash
-cat ~/.ssh/aiacnb_deploy.pub
-```
-
-Copy the line it prints. In GitHub, open the repository → **Settings → Deploy keys → Add deploy key**. Paste the line and leave **"Allow write access" unchecked**.
-
-Then download the code:
+**5a.** Paste this to create the key. It prints one long line starting with `ssh-ed25519`:
 
 ```bash
-GIT_SSH_COMMAND="ssh -i ~/.ssh/aiacnb_deploy" git clone git@github.com:bridgehouseagency/aicnb.git /opt/aiacnb
+ssh-keygen -t ed25519 -f ~/.ssh/aiacnb_deploy -N "" -q && cat ~/.ssh/aiacnb_deploy.pub
 ```
+
+**5b.** Select that whole line and copy it.
+
+**5c.** In GitHub, open **github.com/bridgehouseagency/aicnb** → **Settings** → **Deploy keys** → **Add deploy key**:
+- Title: `DigitalOcean server`
+- Key: paste the line
+- **Leave "Allow write access" unchecked**
+- Click **Add key**
+
+You need admin access to the repository to do this.
+
+**5d.** Back in the console, download the code:
 
 ```bash
-cd /opt/aiacnb && git config core.sshCommand "ssh -i ~/.ssh/aiacnb_deploy"
+ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null; GIT_SSH_COMMAND="ssh -i ~/.ssh/aiacnb_deploy" git clone git@github.com:bridgehouseagency/aicnb.git /opt/aiacnb && cd /opt/aiacnb && git config core.sshCommand "ssh -i ~/.ssh/aiacnb_deploy" && echo "DOWNLOAD OK"
 ```
 
-> If the code has not been merged into the main branch yet, add `-b claude/confident-darwin-hi44v5` after `git clone`.
+You should see **DOWNLOAD OK**.
 
-## Step 5 — Install and start
+> **Until the work is merged into the main branch,** use this command instead. It downloads the working branch:
+> ```bash
+> ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null; GIT_SSH_COMMAND="ssh -i ~/.ssh/aiacnb_deploy" git clone -b claude/confident-darwin-hi44v5 git@github.com:bridgehouseagency/aicnb.git /opt/aiacnb && cd /opt/aiacnb && git config core.sshCommand "ssh -i ~/.ssh/aiacnb_deploy" && echo "DOWNLOAD OK"
+> ```
+
+## 6. Install and start
 
 ```bash
-cd /opt/aiacnb && sudo bash deploy/install.sh
+cd /opt/aiacnb && bash deploy/install.sh
 ```
 
-The script asks for three things:
-- the web address (press Enter to accept `admin.aiacnb.ca`)
-- the CEO's email
-- the CEO's name
+It asks three questions:
 
-It then installs everything and starts the platform. At the end it **prints a temporary CEO password. Write it down.**
+1. **Web address:** press Enter to accept `admin.aiacnb.ca`, or type your own.
+2. **CEO email:** the CEO's address. This will be their login.
+3. **CEO full name.**
 
-## Step 6 — First sign-in
+It then installs everything, which takes 3–6 minutes. At the end it shows:
 
-1. Open **https://admin.aiacnb.ca**.
-2. Sign in with the CEO email and the temporary password. You will be asked to choose a new password.
-3. In **Paramètres / Settings**, check:
-   - the organization name
-   - the fiscal-year start month
-   - the HST rates
-   - the budget categories
-4. In **Comptes utilisateurs / User accounts**, create an account for each person with the right role. Give each person their temporary password privately, for example in person or by phone, not by email.
+```
+  First CEO sign-in:  ceo@aiacnb.ca
+  Temporary password: xxxxxxxxxxxxx
+```
 
-Do **not** run `npm run seed:demo` on the real server. It is only for trying the platform with sample data.
+**Copy the temporary password somewhere safe now.**
+
+## 7. First sign-in and set-up
+
+1. Open **https://admin.aiacnb.ca**. If the browser can't reach it yet, the DNS record from step 3 isn't active yet. Wait and try again; see Troubleshooting.
+2. Sign in with the CEO email and the temporary password, then choose your own password.
+3. **Paramètres / Settings:** check the organization name, fiscal-year start month, HST rates and budget categories.
+4. **Comptes utilisateurs / User accounts:** create an account for each person with the right role. Give each person their temporary password **privately**, in person or by phone, not by email.
+5. Start adding real information: funders first, then applications, projects and programs.
+
+⚠️ Do **not** run `npm run seed:demo` on this server. It is only for trying the platform with sample data.
+
+## 8. Turn on monitoring (optional)
+
+DigitalOcean can email you if the server has problems. Go to Droplet → **Monitoring** → **Create alert policy**, for example CPU above 90% for 10 minutes, or disk above 85%.
+
+To be told when the website itself is down, create a free monitor at a service such as UptimeRobot or Better Stack for:
+
+```
+https://admin.aiacnb.ca/healthz
+```
 
 ---
 
@@ -137,62 +146,73 @@ Do **not** run `npm run seed:demo` on the real server. It is only for trying the
 
 There are three layers of protection:
 
-1. **Daily copies on the server.** These are automatic and the last 30 are kept. They protect against mistakes such as something deleted by accident.
-2. **The host's server backups or snapshots** (Step 1). These protect against the server itself failing.
-3. **Your own copy.** At least once a month, the CEO goes to **Settings → Backups → Download full backup** and saves the file somewhere outside the server, such as the organization's shared drive. This protects against losing the hosting account itself.
+1. **Daily copies on the server.** These are automatic, and the last 30 are kept. They protect against mistakes, such as something deleted by accident.
+2. **DigitalOcean's weekly backups** (step 2). These protect against the server itself failing. Restore one from Droplet → **Backups**.
+3. **Your own copy.** Once a month, the CEO goes to **Paramètres → Sauvegardes → Télécharger une sauvegarde complète** and saves the file on the organization's shared drive. This protects against losing the DigitalOcean account itself.
 
-### Restoring a backup
+### Restoring a downloaded backup
 
-Copy the downloaded `aiacnb-backup-….tar.gz` file to the server. For example, from your own computer:
+1. Upload the backup file to the server. In the Droplet console the easiest way is through a link: put the file on your shared drive, create a download link, then run:
 
-```bash
-scp aiacnb-backup-2027-01-31-0900.tar.gz root@SERVER_IP:/root/
-```
+   ```bash
+   curl -L -o /root/backup.tar.gz "PASTE-THE-DOWNLOAD-LINK-HERE"
+   ```
 
-Then, on the server:
+2. Then run:
 
-```bash
-cd /opt/aiacnb && sudo bash deploy/restore.sh /root/aiacnb-backup-2027-01-31-0900.tar.gz
-```
+   ```bash
+   cd /opt/aiacnb && bash deploy/restore.sh /root/backup.tar.gz
+   ```
 
 The script asks you to type `RESTORE` to confirm. It replaces **all** current data with the backup.
 
 ## Installing updates
 
-When a new version is pushed to GitHub, run this on the server:
+When a new version is pushed to GitHub, open the Droplet console and run:
 
 ```bash
-cd /opt/aiacnb && sudo bash deploy/update.sh
+cd /opt/aiacnb && bash deploy/update.sh
 ```
 
-It saves a backup first, downloads the new version and restarts. Records are kept. People already signed in may need to refresh the page.
+It saves a backup first, downloads the new version and restarts. Records are kept.
 
-## Day-to-day checks
+## Day-to-day commands
 
-| To | Run (on the server, in `/opt/aiacnb`) |
+Run these in the Droplet console.
+
+| To | Run |
 |---|---|
-| See if it's running | `docker compose ps` |
-| See recent messages / errors | `docker compose logs --tail 100 app` |
-| Restart | `docker compose restart` |
+| See if it's running | `cd /opt/aiacnb && docker compose ps` |
+| See recent messages / errors | `cd /opt/aiacnb && docker compose logs --tail 100 app` |
+| Restart | `cd /opt/aiacnb && docker compose restart` |
+| Reset the CEO's password | `cd /opt/aiacnb && docker compose exec app node --no-warnings server/reset-password.js ceo@aiacnb.ca` |
 
-**Free uptime monitoring (optional):** create a monitor at a service such as UptimeRobot or Better Stack for `https://admin.aiacnb.ca/healthz`. It will email you if the platform goes down.
+Anyone else's password is reset by the CEO, in **User accounts**.
 
 ## Security checklist
 
-- [ ] Server uses an SSH key (no root password login).
-- [ ] Host backups / snapshots are turned on.
-- [ ] CEO changed the temporary password at first sign-in.
+- [ ] Two-factor authentication is on for the DigitalOcean account.
+- [ ] Droplet backups are enabled.
+- [ ] The CEO changed the temporary password at first sign-in.
 - [ ] Each person has their own account; nobody shares logins.
 - [ ] When someone leaves, the CEO **deactivates** their account the same day (User accounts → edit → uncheck "Account active").
 - [ ] A full backup is downloaded every month and kept off the server.
 
 ## Troubleshooting
 
-- **The browser says the site can't be reached, or the certificate is invalid.** The DNS record from Step 2 is probably not active yet, or points to the wrong IP. Check it with `ping admin.aiacnb.ca`. Then run `docker compose restart caddy` and wait a minute.
-- **Port 80/443 errors on Lightsail.** Add the HTTP and HTTPS firewall rules in the Lightsail console (Networking tab).
-- **Someone forgot their password.** The CEO resets it in User accounts.
-- **The CEO forgot their password.** On the server, run this. It prints a new temporary password:
+- **"This site can't be reached", or a certificate warning.** The DNS record isn't active yet or has the wrong IP. Check it at [dnschecker.org](https://dnschecker.org) by searching `admin.aiacnb.ca`; it should show the Droplet's IP. Once it does, run `cd /opt/aiacnb && docker compose restart caddy` and wait a minute.
+- **The install stopped with an error.** Run `cd /opt/aiacnb && bash deploy/install.sh` again. It's safe to repeat. If it fails again, copy the last 20 lines of the output and send them to whoever supports the platform.
+- **The page loads but shows an error.** Run `docker compose logs --tail 100 app` (from `/opt/aiacnb`) and send the output to whoever supports the platform.
 
-  ```bash
-  cd /opt/aiacnb && docker compose exec app node --no-warnings server/reset-password.js ceo@aiacnb.ca
-  ```
+---
+
+## Moving to another host
+
+Use this at the end of the trial, or any time, to move to another server: for example AWS Lightsail (Montreal) if you receive TechSoup AWS credits, or a bigger Droplet.
+
+1. **Announce a short pause.** Ask the team not to enter anything for about 30 minutes.
+2. **Download a full backup:** Paramètres → Sauvegardes → Télécharger une sauvegarde complète.
+3. **Prepare the new server.** Create it with Ubuntu 24.04 in a Canadian region, then follow **steps 4–6** on it. For AWS Lightsail, also open ports 80 and 443 in its Networking tab. You can type any CEO email at the install questions, because the backup replaces it.
+4. **Restore your data** on the new server with the backup from point 2, as in "Restoring a downloaded backup" above.
+5. **Point the web address to the new server.** Change the `admin` A record to the new server's IP address. Within minutes to a few hours, everyone is using the new server. Everyone signs in again, with the same passwords as before.
+6. **Check, then delete the old server.** Confirm the latest records are there and that you can sign in. Only then delete the old server, and remember to delete its backups too, so you stop being billed.

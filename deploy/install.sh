@@ -6,6 +6,16 @@ cd "$(dirname "$0")/.."
 
 if [ "$(id -u)" -ne 0 ]; then echo "Please run with sudo."; exit 1; fi
 
+# Small servers (1 GB) can run out of memory while building; add 2 GB of swap once.
+if [ "$(swapon --show --noheadings | wc -l)" -eq 0 ] && [ ! -f /swapfile ]; then
+  echo "==> Adding a 2 GB swap file"
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
 echo "==> Installing Docker (official Docker repository)"
 if ! command -v docker >/dev/null 2>&1; then
   apt-get update
