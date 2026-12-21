@@ -80,12 +80,18 @@ npm test
 | `PORT` | `3000` | HTTP port |
 | `AICNB_DB` | `data/aicnb.db` | SQLite database file |
 | `AICNB_UPLOADS` | `uploads/` | Folder for receipt files |
+| `AICNB_BACKUPS` | `data/backups/` | Folder for automatic daily database copies |
+| `AICNB_BACKUP_KEEP` | `30` | How many daily copies to keep |
+| `TRUST_PROXY` | `loopback` | Set to `1` when running behind a reverse proxy such as Caddy |
 
 ## Putting it online
 
-- Run it behind HTTPS on a small VPS or a Node host such as Render, Railway or Fly.io. The session cookie is marked `Secure` automatically behind an HTTPS proxy.
-- **Back up `data/aicnb.db` and `uploads/` daily.** They hold all your records and receipts.
-- The host needs a persistent disk, because SQLite and receipts are stored as files.
+See **[DEPLOY.md](DEPLOY.md)** for the step-by-step guide. In short:
+
+- A small Ubuntu server in a Canadian data centre (DigitalOcean Toronto or AWS Lightsail Montreal) runs the app with Docker behind Caddy, which handles HTTPS automatically. The setup is a single script: `sudo bash deploy/install.sh`.
+- The database is backed up automatically every day, and the CEO can download a full backup (database and receipts) from **Settings → Backups**. `deploy/restore.sh` restores one.
+- To install updates, run `sudo bash deploy/update.sh`.
+- The health check for uptime monitors is at `/healthz`.
 
 ## Project layout
 

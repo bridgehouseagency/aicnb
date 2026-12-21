@@ -1,0 +1,35 @@
+# Runs the platform behind Caddy, which obtains and renews the HTTPS
+# certificate automatically. Settings come from the .env file (see .env.example).
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      TRUST_PROXY: "1"
+      AICNB_CEO_EMAIL: ${AICNB_CEO_EMAIL:-}
+      AICNB_CEO_NAME: ${AICNB_CEO_NAME:-}
+      AICNB_CEO_PASSWORD: ${AICNB_CEO_PASSWORD:-}
+    volumes:
+      - aiacnb-data:/data
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env, e.g. admin.aiacnb.ca}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  aiacnb-data:
+  caddy-data:
+  caddy-config:

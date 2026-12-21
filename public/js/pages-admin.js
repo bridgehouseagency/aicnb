@@ -184,6 +184,12 @@ route('/settings', async view => {
   });
   view.appendChild(pageHead('Settings'));
   view.appendChild(card(null, form));
+  const b = await GET('/backup/status');
+  view.appendChild(card('Backups', h('div', null,
+    h('p', null, 'The server saves a copy of the database automatically every day and keeps the last 30.'),
+    kv([['Last automatic backup', b.last ? fmtDateTime(b.last) : 'None yet'], ['Copies kept on the server', b.count]]),
+    h('p', { class: 'help mt' }, 'Download a full backup (database and receipts) at least once a month and store it somewhere safe, outside the server — for example the organization’s shared drive.'),
+    h('a', { class: 'btn primary', href: '/api/backup/download', download: '' }, '⬇ Download full backup'))));
 });
 
 // ---------- profile ----------

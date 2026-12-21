@@ -4,3 +4,5 @@ uploads/*
 !uploads/.gitkeep
 !data/.gitkeep
 .env
+!.env.example
+data/backups/

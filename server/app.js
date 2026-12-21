@@ -8,6 +8,7 @@ const { all, get, run, getSettings } = require('./db');
 const auth = require('./auth');
 const { R, router: resourceRouter, fetchOne, present, httpError, today } = require('./resources');
 const { logActivity, notify } = require('./events');
+const backup = require('./backup');
 
 const UPLOAD_DIR = process.env.AICNB_UPLOADS || path.join(__dirname, '..', 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -40,14 +41,19 @@ function fiscalYear(settings, ref = new Date()) {
 function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 'loopback');
+  // Behind a reverse proxy (Caddy, a host's load balancer) set TRUST_PROXY=1 so client IPs and HTTPS are detected.
+  app.set('trust proxy', process.env.TRUST_PROXY ? (/^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY) : 'loopback');
   app.use((_req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('X-Frame-Options', 'DENY');
+    if (_req.secure) res.set('Strict-Transport-Security', 'max-age=31536000');
     res.set('Referrer-Policy', 'same-origin');
     res.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
     next();
   });
+  // Health check for the host / uptime monitor (no login, no data).
+  app.get('/healthz', (_req, res) => { get('SELECT 1 AS ok'); res.json({ ok: true }); });
+
   app.use(express.json({ limit: '1mb' }));
   app.use(auth.loadUser);
 
@@ -156,6 +162,16 @@ function createApp() {
     if (upd.active === 0 || upd.password_hash) run('DELETE FROM sessions WHERE user_id = ?', id);
     logActivity(req.user.id, 'updated', 'users', id, { key: upd.active === 0 ? 'Deactivated account for {name}' : upd.password_hash ? 'Reset password for {name}' : 'Updated account for {name}', params: { name: u.name } });
     res.json(publicUser(get('SELECT * FROM users WHERE id = ?', id)));
+  });
+
+  // ---------- backups (CEO) ----------
+  api.get('/backup/status', auth.requireCap('settings'), (_req, res) => {
+    const list = backup.listBackups();
+    res.json({ count: list.length, last: list.length ? list[list.length - 1].created_at : null });
+  });
+  api.get('/backup/download', auth.requireCap('settings'), async (req, res) => {
+    logActivity(req.user.id, 'downloaded', 'settings', null, { key: 'Downloaded a full backup', params: {} });
+    await backup.streamArchive(res, UPLOAD_DIR);
   });
 
   // ---------- settings ----------

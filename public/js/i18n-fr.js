@@ -650,6 +650,14 @@ const FR = {
   'Change password': 'Changer le mot de passe',
   'The new passwords do not match.': 'Les nouveaux mots de passe ne correspondent pas.',
   'Password changed': 'Mot de passe changé',
+  'Backups': 'Sauvegardes',
+  'The server saves a copy of the database automatically every day and keeps the last 30.': 'Le serveur enregistre automatiquement une copie de la base de données chaque jour et conserve les 30 dernières.',
+  'Last automatic backup': 'Dernière sauvegarde automatique',
+  'None yet': 'Aucune pour l’instant',
+  'Copies kept on the server': 'Copies conservées sur le serveur',
+  'Download a full backup (database and receipts) at least once a month and store it somewhere safe, outside the server — for example the organization’s shared drive.': 'Téléchargez une sauvegarde complète (base de données et reçus) au moins une fois par mois et conservez-la en lieu sûr, hors du serveur — par exemple sur le disque partagé de l’organisme.',
+  '⬇ Download full backup': '⬇ Télécharger une sauvegarde complète',
+  'Downloaded a full backup': 'a téléchargé une sauvegarde complète',
 
   // ---------- record names used in the activity log ----------
   'application': 'demande', 'applications': 'demandes', 'project': 'projet', 'projects': 'projets', 'funder': 'bailleur',
