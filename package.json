@@ -1,7 +1,7 @@
 {
   "name": "aicnb-admin",
   "version": "1.0.0",
-  "description": "Administrative platform for AICNB - Association Initiatives Afro-Canadiennes du Nouveau-Brunswick",
+  "description": "Administrative platform for AIAC-NB - Association Initiatives Afro-Canadiennes du Nouveau-Brunswick",
   "main": "server/index.js",
   "private": true,
   "scripts": {

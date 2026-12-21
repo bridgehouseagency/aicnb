@@ -37,15 +37,15 @@ test('unauthenticated requests are rejected', async () => {
 });
 
 test('wrong password fails, CSRF header is required', async () => {
-  let r = await fetch(base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AICNB': '1' }, body: JSON.stringify({ email: 'ceo@aicnb.ca', password: 'nope' }) });
+  let r = await fetch(base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AICNB': '1' }, body: JSON.stringify({ email: 'ceo@aiacnb.ca', password: 'nope' }) });
   assert.equal(r.status, 401);
-  r = await fetch(base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'ceo@aicnb.ca', password: 'Demo2026' }) });
+  r = await fetch(base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'ceo@aiacnb.ca', password: 'Demo2026' }) });
   assert.equal(r.status, 403);
 });
 
 test('intern sees only their own applications and tasks', async () => {
-  const intern = await login('intern@aicnb.ca');
-  const me = uid('intern@aicnb.ca');
+  const intern = await login('intern@aiacnb.ca');
+  const me = uid('intern@aiacnb.ca');
   const apps = (await intern('GET', '/applications')).body;
   assert.ok(apps.length > 0);
   assert.ok(apps.every(a => a.assigned_to === me));
@@ -56,8 +56,8 @@ test('intern sees only their own applications and tasks', async () => {
 });
 
 test('intern can update status but not amounts, and cannot record decisions or finish tasks', async () => {
-  const intern = await login('intern@aicnb.ca');
-  const me = uid('intern@aicnb.ca');
+  const intern = await login('intern@aiacnb.ca');
+  const me = uid('intern@aiacnb.ca');
   const a = get("SELECT id FROM applications WHERE assigned_to = ? AND status = 'drafting'", me).id;
   assert.equal((await intern('PATCH', `/applications/${a}`, { status: 'internal_review' })).status, 200);
   assert.equal((await intern('PATCH', `/applications/${a}`, { amount_requested: 1 })).status, 403);
@@ -69,7 +69,7 @@ test('intern can update status but not amounts, and cannot record decisions or f
 });
 
 test('intern and PM cannot reach finance or reports', async () => {
-  for (const email of ['intern@aicnb.ca', 'pm@aicnb.ca']) {
+  for (const email of ['intern@aiacnb.ca', 'pm@aiacnb.ca']) {
     const s = await login(email);
     assert.equal((await s('GET', '/transactions')).status, 403);
     assert.equal((await s('GET', '/reports')).status, 403);
@@ -78,17 +78,17 @@ test('intern and PM cannot reach finance or reports', async () => {
 });
 
 test('PM assigns a task and the intern is notified', async () => {
-  const pm = await login('pm@aicnb.ca');
-  const intern = await login('intern2@aicnb.ca');
-  const r = await pm('POST', '/tasks', { title: 'Call the venue', assigned_to: uid('intern2@aicnb.ca'), due_date: '2027-01-10', priority: 'high', status: 'todo' });
+  const pm = await login('pm@aiacnb.ca');
+  const intern = await login('intern2@aiacnb.ca');
+  const r = await pm('POST', '/tasks', { title: 'Call the venue', assigned_to: uid('intern2@aiacnb.ca'), due_date: '2027-01-10', priority: 'high', status: 'todo' });
   assert.equal(r.status, 201);
   const notes = (await intern('GET', '/notifications')).body;
   assert.ok(notes.some(n => n.message.includes('Call the venue')));
 });
 
 test('expense approval: only CEO approves; admin cannot mark unapproved paid; approved is locked', async () => {
-  const admin = await login('admin@aicnb.ca');
-  const ceo = await login('ceo@aicnb.ca');
+  const admin = await login('admin@aiacnb.ca');
+  const ceo = await login('ceo@aiacnb.ca');
   const r = await admin('POST', '/transactions', { kind: 'expense', date: '2026-12-01', description: 'Test supplies', subtotal: 100, tax: 15 });
   assert.equal(r.status, 201);
   assert.equal(r.body.status, 'pending');
@@ -104,7 +104,7 @@ test('expense approval: only CEO approves; admin cannot mark unapproved paid; ap
 });
 
 test('reports: CEO and board see totals by funder', async () => {
-  for (const email of ['ceo@aicnb.ca', 'board@aicnb.ca']) {
+  for (const email of ['ceo@aiacnb.ca', 'board@aiacnb.ca']) {
     const s = await login(email);
     const r = await s('GET', '/reports?from=2000-01-01&to=2100-12-31');
     assert.equal(r.status, 200);
@@ -113,22 +113,22 @@ test('reports: CEO and board see totals by funder', async () => {
     assert.equal(fed.awarded, 85000);
     assert.ok(r.body.contractors.length > 0);
   }
-  const board = await login('board@aicnb.ca');
+  const board = await login('board@aiacnb.ca');
   assert.equal((await board('POST', '/funders', { name: 'x' })).status, 403);
 });
 
 test('CEO sees team overview and activity log of everyone', async () => {
-  const ceo = await login('ceo@aicnb.ca');
+  const ceo = await login('ceo@aiacnb.ca');
   const team = (await ceo('GET', '/team')).body;
   assert.ok(team.length >= 6);
   const log = (await ceo('GET', '/activity')).body;
   assert.ok(log.some(l => l.user_name === 'Joseph Mensah'));
-  const admin = await login('admin@aicnb.ca');
+  const admin = await login('admin@aiacnb.ca');
   assert.equal((await admin('GET', '/activity')).status, 403);
 });
 
 test('approved application converts into a project', async () => {
-  const pm = await login('pm@aicnb.ca');
+  const pm = await login('pm@aiacnb.ca');
   const a = (await pm('POST', '/applications', { title: 'Convert me', amount_requested: 5000, status: 'approved', priority: 'normal' })).body;
   await pm('PATCH', `/applications/${a.id}`, { amount_awarded: 4000 });
   const p = await pm('POST', `/applications/${a.id}/convert`);
@@ -138,7 +138,7 @@ test('approved application converts into a project', async () => {
 });
 
 test('deadlines and dashboard load for every role', async () => {
-  for (const email of ['ceo@aicnb.ca', 'admin@aicnb.ca', 'finance@aicnb.ca', 'pm@aicnb.ca', 'intern@aicnb.ca', 'board@aicnb.ca']) {
+  for (const email of ['ceo@aiacnb.ca', 'admin@aiacnb.ca', 'finance@aiacnb.ca', 'pm@aiacnb.ca', 'intern@aiacnb.ca', 'board@aiacnb.ca']) {
     const s = await login(email);
     assert.equal((await s('GET', '/dashboard')).status, 200, email);
     assert.equal((await s('GET', '/deadlines')).status, 200, email);

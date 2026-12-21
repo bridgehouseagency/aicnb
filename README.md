@@ -1,6 +1,6 @@
-# AICNB Administration Platform
+# AIAC-NB Administration Platform
 
-Internal web application for **AICNB — Association Initiatives Afro-Canadiennes du Nouveau-Brunswick** to run day-to-day administration: funding applications, funders, projects, community programs, task assignment, finance and leadership reporting.
+Internal web application for **AIAC-NB — Association Initiatives Afro-Canadiennes du Nouveau-Brunswick** to run day-to-day administration: funding applications, funders, projects, community programs, task assignment, finance and leadership reporting.
 
 Every staff member has their own login. What they see depends on their role, and the CEO can see everyone's work.
 
@@ -47,7 +47,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000. On first start it creates a CEO account (`ceo@aicnb.ca` / `ChangeMe123`) and asks you to change the password at first sign-in. To set these yourself, use `AICNB_CEO_EMAIL`, `AICNB_CEO_PASSWORD` and `AICNB_CEO_NAME`.
+Open http://localhost:3000. On first start it creates a CEO account (`ceo@aiacnb.ca` / `ChangeMe123`) and asks you to change the password at first sign-in. To set these yourself, use `AICNB_CEO_EMAIL`, `AICNB_CEO_PASSWORD` and `AICNB_CEO_NAME`.
 
 ### Try it with sample data
 
@@ -61,7 +61,7 @@ npm run seed:demo
 npm start
 ```
 
-Then sign in as `ceo@`, `admin@`, `finance@`, `pm@`, `intern@`, `intern2@` or `board@aicnb.ca` (password `Demo2026`) to see each role. To start over, delete `data/aicnb.db`.
+Then sign in as `ceo@`, `admin@`, `finance@`, `pm@`, `intern@`, `intern2@` or `board@aiacnb.ca` (password `Demo2026`) to see each role. To start over, delete `data/aicnb.db`.
 
 ### Tests
 
@@ -109,4 +109,4 @@ test/api.test.js  permission and workflow tests
 - Email reminders, such as 7 days and 1 day before a deadline and when a task is assigned.
 - A document library per project (agreements, signed contracts, final reports).
 - Participant and volunteer registry with consent, for richer demographic reporting.
-- Membership and donation tracking with tax receipts, if AICNB becomes a registered charity.
+- Membership and donation tracking with tax receipts, if AIAC-NB becomes a registered charity.

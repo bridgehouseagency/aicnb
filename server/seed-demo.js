@@ -16,13 +16,13 @@ const id = info => Number(info.lastInsertRowid);
 tx(() => {
   const users = {};
   const people = [
-    ['ceo', 'Amina Diallo', 'ceo@aicnb.ca', 'Chief Executive Officer'],
-    ['admin', 'Joseph Mensah', 'admin@aicnb.ca', 'Office Administrator'],
-    ['finance', 'Grace Okafor', 'finance@aicnb.ca', 'Finance Officer'],
-    ['pm', 'Daniel Tremblay', 'pm@aicnb.ca', 'Project Manager'],
-    ['intern', 'Fatou Ndiaye', 'intern@aicnb.ca', 'Grants Intern'],
-    ['intern2', 'Kwame Asante', 'intern2@aicnb.ca', 'Program Intern'],
-    ['board', 'Marie Leblanc', 'board@aicnb.ca', 'Board Treasurer']
+    ['ceo', 'Amina Diallo', 'ceo@aiacnb.ca', 'Chief Executive Officer'],
+    ['admin', 'Joseph Mensah', 'admin@aiacnb.ca', 'Office Administrator'],
+    ['finance', 'Grace Okafor', 'finance@aiacnb.ca', 'Finance Officer'],
+    ['pm', 'Daniel Tremblay', 'pm@aiacnb.ca', 'Project Manager'],
+    ['intern', 'Fatou Ndiaye', 'intern@aiacnb.ca', 'Grants Intern'],
+    ['intern2', 'Kwame Asante', 'intern2@aiacnb.ca', 'Program Intern'],
+    ['board', 'Marie Leblanc', 'board@aiacnb.ca', 'Board Treasurer']
   ];
   for (const [key, name, email, title] of people) {
     const role = key.replace(/\d$/, '');
@@ -148,10 +148,10 @@ tx(() => {
 });
 
 console.log(`Demo data loaded. Sign in with any of these (password: ${DEMO_PW}):
-  ceo@aicnb.ca      CEO (sees everything, approves expenses, reports)
-  admin@aicnb.ca    Administrator (data entry)
-  finance@aicnb.ca  Finance Officer
-  pm@aicnb.ca       Project Manager (assigns tasks)
-  intern@aicnb.ca   Intern (applications & tasks assigned to them)
-  intern2@aicnb.ca  Intern
-  board@aicnb.ca    Board member (read-only + reports)`);
+  ceo@aiacnb.ca      CEO (sees everything, approves expenses, reports)
+  admin@aiacnb.ca    Administrator (data entry)
+  finance@aiacnb.ca  Finance Officer
+  pm@aiacnb.ca       Project Manager (assigns tasks)
+  intern@aiacnb.ca   Intern (applications & tasks assigned to them)
+  intern2@aiacnb.ca  Intern
+  board@aiacnb.ca    Board member (read-only + reports)`);

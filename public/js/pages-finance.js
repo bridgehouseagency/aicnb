@@ -110,7 +110,7 @@ route('/finance', async (view, _p, q) => {
     (!q.q || `${r.description} ${r.vendor_name} ${r.funder_name} ${r.reference}`.toLowerCase().includes(q.q.toLowerCase())) &&
     (!q.missing || !r.receipt_file));
   view.appendChild(pageHead('Expenses & income', { sub: 'Record bills, contractor receipts and funding received. Expenses are approved by the CEO before payment.',
-    actions: [h('button', { onclick: () => downloadCSV(`aicnb-${kind}-${todayStr()}.csv`, CSV_COLS, list) }, '⬇ Export CSV'),
+    actions: [h('button', { onclick: () => downloadCSV(`aiacnb-${kind}-${todayStr()}.csv`, CSV_COLS, list) }, '⬇ Export CSV'),
       h('button', { onclick: newIncome }, '+ Income'), h('button', { class: 'primary', onclick: () => newExpense({ project_id: q.project_id }) }, '+ Expense')] }));
   view.appendChild(tabs([{ key: 'expense', label: 'Expenses & bills', query: { kind: 'expense' } }, { key: 'income', label: 'Funding & income', query: { kind: 'income' } }], kind, '#/finance'));
   const statuses = kind === 'expense' ? ['pending', 'approved', 'paid', 'rejected'] : ['expected', 'received'];

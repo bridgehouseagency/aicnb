@@ -246,8 +246,8 @@ CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_log(user_id, created_at
 `);
 
 const DEFAULT_SETTINGS = {
-  org_name: 'AICNB — Association Initiatives Afro-Canadiennes du Nouveau-Brunswick',
-  org_short: 'AICNB',
+  org_name: 'AIAC-NB — Association Initiatives Afro-Canadiennes du Nouveau-Brunswick',
+  org_short: 'AIAC-NB',
   tax_rate: '15',            // New Brunswick HST (%)
   tax_rebate_rate: '50',     // Estimated rebate (%) on HST paid — confirm with your accountant
   fiscal_year_start: '04',   // month the fiscal year starts (01-12)

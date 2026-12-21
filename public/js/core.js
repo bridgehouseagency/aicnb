@@ -350,7 +350,7 @@ function renderShell() {
   nav.appendChild(h('a', { href: '#', onclick: async e => { e.preventDefault(); await api('POST', '/auth/logout'); App.me = null; location.hash = '#/login'; boot(); } }, h('span', { class: 'ico' }, '⎋'), 'Sign out'));
 
   const sidebar = h('aside', { class: 'sidebar' },
-    h('div', { class: 'brand' }, h('div', { class: 'logo' }, 'A'), h('div', null, h('b', null, App.settings.org_short || 'AICNB'), h('small', null, 'Administration platform'))), nav);
+    h('div', { class: 'brand' }, h('img', { class: 'logo', src: '/img/logo.webp', alt: '' }), h('div', null, h('b', null, App.settings.org_short || 'AIAC-NB'), h('small', null, 'Administration platform'))), nav);
   const bellDot = h('span', { class: 'dot', id: 'bell-dot', style: { display: 'none' } });
   const bell = h('button', { class: 'bell', title: 'Notifications', onclick: toggleNotifications }, '🔔', bellDot);
   const top = h('header', { class: 'topbar' },
@@ -425,7 +425,7 @@ function renderLogin() {
     try { await api('POST', '/auth/login', { email: email.value, password: pw.value }); location.hash = '#/'; await boot(); }
     catch (ex) { err.textContent = ex.message; err.style.display = 'block'; btn.disabled = false; }
   } },
-    h('div', { class: 'logo' }, 'A'), h('h1', null, 'AICNB Admin Platform'),
+    h('img', { class: 'logo', src: '/img/logo.webp', alt: 'AIAC-NB' }), h('h1', null, 'AIAC-NB Admin Platform'),
     h('p', null, 'Association Initiatives Afro-Canadiennes du Nouveau-Brunswick'), err,
     h('label', { class: 'field' }, h('span', null, 'Email'), email),
     h('label', { class: 'field' }, h('span', null, 'Password'), pw), btn,
