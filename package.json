@@ -1,0 +1,19 @@
+{
+  "name": "aicnb-admin",
+  "version": "1.0.0",
+  "description": "Administrative platform for AICNB - Association Initiatives Afro-Canadiennes du Nouveau-Brunswick",
+  "main": "server/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "dev": "node --no-warnings --watch server/index.js",
+    "seed:demo": "node --no-warnings server/seed-demo.js",
+    "test": "node --no-warnings --test test/*.test.js"
+  },
+  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.1.0",
+    "multer": "^2.0.2"
+  }
+}

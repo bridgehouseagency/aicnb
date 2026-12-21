@@ -1,0 +1,112 @@
+# AICNB Administration Platform
+
+Internal web application for **AICNB — Association Initiatives Afro-Canadiennes du Nouveau-Brunswick** to run day-to-day administration: funding applications, funders, projects, community programs, task assignment, finance and leadership reporting.
+
+Every staff member has their own login. What they see depends on their role, and the CEO can see everyone's work.
+
+## What's inside
+
+| Section | What it does |
+|---|---|
+| **Dashboard** | A home page for each role: my tasks, my applications with countdowns, upcoming deadlines, expenses waiting for approval (CEO), fiscal-year totals and recent team activity. |
+| **Deadlines** | One countdown list of everything with a date: application deadlines, funder reports, tasks, bills due and project end dates. |
+| **Applications** | Each funding application moves through *Prospect → Drafting → Internal review → Submitted → Under funder review → Approved/Declined*. Tabs: Upcoming, In progress, Submitted, Finished. You can filter or group by funder. Each application has a days-left countdown, a standard checklist with a progress bar, related tasks and comments. An approved application becomes a project in one click. |
+| **Funders** | Every funder, with totals requested, awarded and actually received, plus their applications, projects and payments. |
+| **Projects** | Upcoming, current, on-hold and completed projects. Each has a budget by category compared with actual spending, deadlines for reports owed to the funder, tasks, linked programs, transactions and comments. |
+| **Community programs** | The services we deliver. Staff log each session with attendance, first-time participants, volunteers and volunteer hours, so the reach numbers for funder reports are always ready. |
+| **Tasks** | A board with the columns *To do → In progress → Blocked → Submitted for review → Done*. Managers assign tasks. Assignees move their work and submit it. Only a manager marks it done. Everyone involved gets comments and notifications. |
+| **Expenses & income** | Vendor bills and contractor receipts, with photo or PDF upload. HST is calculated automatically (15%). Expenses go to the CEO for approval before they can be paid, and approved records are locked. Funding installments are recorded as expected or received. Exports to CSV. |
+| **Vendors & contractors** | Who we pay, with totals. Contractors are tracked for year-end T4A slips. |
+| **Reports** (CEO and board) | Funding by funder (requested, awarded, received, success rate), budget against actual by project, expenses by category and month, HST summary with an estimated rebate, contractor payments with a T4A flag, community reach, team performance. Covers any period or fiscal year. Exports to CSV and prints to PDF. |
+| **Team overview** (CEO) | Each person's open, overdue and completed tasks, their applications and their recent entries. Click a person to see all of their work. |
+| **Activity log** (CEO) | A permanent record of who created, changed, approved or deleted what, and when. |
+| **User accounts & Settings** (CEO) | Create logins, reset passwords and deactivate departed staff. Set the fiscal-year start, tax rates and budget categories. |
+
+## Roles
+
+| Role | Access |
+|---|---|
+| CEO / Executive Director | Everything. Approves expenses. Sees reports, the team overview and the activity log. Manages accounts and settings. |
+| Administrator | Data entry in all operational sections, including finance. No leadership reports, and cannot approve expenses. |
+| Finance Officer | Expenses, income, receipts, vendors and budgets. Sees their own tasks and applications. |
+| Project Manager | Projects, programs, funders and applications. Creates and assigns tasks and reviews submitted work. |
+| Intern / Volunteer | Only the applications, funder reports and tasks assigned to them. Can update status, checklists and comments, and log program attendance. |
+| Board Member | Read-only access to the dashboard, funding, projects and programs, plus leadership reports. |
+
+The server enforces every rule, not just the screen, and automated tests cover them.
+
+## Running it
+
+Requires **Node.js 22.13 or newer**. Nothing else is needed: the database is SQLite, which is built into Node.
+
+```bash
+npm install
+```
+
+```bash
+npm start
+```
+
+Open http://localhost:3000. On first start it creates a CEO account (`ceo@aicnb.ca` / `ChangeMe123`) and asks you to change the password at first sign-in. To set these yourself, use `AICNB_CEO_EMAIL`, `AICNB_CEO_PASSWORD` and `AICNB_CEO_NAME`.
+
+### Try it with sample data
+
+On a fresh database, **before** the first `npm start`:
+
+```bash
+npm run seed:demo
+```
+
+```bash
+npm start
+```
+
+Then sign in as `ceo@`, `admin@`, `finance@`, `pm@`, `intern@`, `intern2@` or `board@aicnb.ca` (password `Demo2026`) to see each role. To start over, delete `data/aicnb.db`.
+
+### Tests
+
+```bash
+npm test
+```
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | HTTP port |
+| `AICNB_DB` | `data/aicnb.db` | SQLite database file |
+| `AICNB_UPLOADS` | `uploads/` | Folder for receipt files |
+
+## Putting it online
+
+- Run it behind HTTPS on a small VPS or a Node host such as Render, Railway or Fly.io. The session cookie is marked `Secure` automatically behind an HTTPS proxy.
+- **Back up `data/aicnb.db` and `uploads/` daily.** They hold all your records and receipts.
+- The host needs a persistent disk, because SQLite and receipts are stored as files.
+
+## Project layout
+
+```
+server/
+  index.js        start-up and first CEO account
+  app.js          auth, users, dashboard, deadlines, reports, team, receipts, comments
+  resources.js    tables, field rules, role permissions and workflows (generic CRUD)
+  auth.js         roles, sessions, password rules, login throttling
+  db.js           SQLite schema and default settings
+  events.js       notifications and the activity log
+  seed-demo.js    sample data
+public/
+  index.html, styles.css
+  js/core.js            helpers, router, layout, forms
+  js/pages-work.js      dashboard, deadlines, applications, funders, projects, programs, tasks
+  js/pages-finance.js   expenses, income, vendors
+  js/pages-admin.js     reports, team, activity, users, settings, profile
+test/api.test.js  permission and workflow tests
+```
+
+## Ideas for next steps
+
+- French and English interface (the province is bilingual).
+- Email reminders, such as 7 days and 1 day before a deadline and when a task is assigned.
+- A document library per project (agreements, signed contracts, final reports).
+- Participant and volunteer registry with consent, for richer demographic reporting.
+- Membership and donation tracking with tax receipts, if AICNB becomes a registered charity.
