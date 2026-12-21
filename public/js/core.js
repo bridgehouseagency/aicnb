@@ -3,6 +3,38 @@
 
 const App = { me: null, caps: {}, res: {}, settings: {}, roles: {}, lookups: {}, unread: 0 };
 
+// ---------- i18n ----------
+// UI text is written in English in the code; FR (js/i18n-fr.js) maps it to French.
+// Plain literal strings passed to h() are translated automatically; text built
+// from variables uses T('Template with {name}', { name }).
+let LANG = localStorage.getItem('lang') || 'fr';
+const LOCALE = () => (LANG === 'fr' ? 'fr-CA' : 'en-CA');
+function tr(s) {
+  if (LANG !== 'fr' || typeof s !== 'string') return s;
+  const hit = FR[s];
+  if (hit !== undefined) return hit;
+  const m = s.match(/^(\s+)?(.*?)(\s+)?$/s);
+  if ((m[1] || m[3]) && FR[m[2]] !== undefined) return (m[1] || '') + FR[m[2]] + (m[3] || '');
+  for (const [re, fn] of FR_PATTERNS) { const m = s.match(re); if (m) return fn(...m.slice(1)); }
+  return s;
+}
+function T(s, params) {
+  let out = tr(s);
+  if (params) out = out.replace(/\{(\w+)\}/g, (_, k) => (params[k] ?? ''));
+  return out;
+}
+function setLang(lang, { save = true } = {}) {
+  LANG = lang === 'en' ? 'en' : 'fr';
+  localStorage.setItem('lang', LANG);
+  document.documentElement.lang = LANG;
+  moneyFmt = new Intl.NumberFormat(LOCALE(), { style: 'currency', currency: 'CAD' });
+  if (save && App.me) api('PATCH', '/auth/lang', { lang: LANG }).catch(() => {});
+}
+function langSwitch() {
+  return h('div', { class: 'lang-switch' }, ['fr', 'en'].map(l => h('button', { class: LANG === l ? 'on' : null,
+    onclick: () => { if (LANG === l) return; setLang(l); App.me ? (renderShell(), render()) : renderLogin(); } }, l.toUpperCase())));
+}
+
 // ---------- DOM ----------
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -13,6 +45,7 @@ function h(tag, attrs, ...kids) {
       else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
       else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
       else if (k === 'value') el.value = v;
+      else if (k === 'placeholder' || k === 'title' || k === 'aria-label' || k === 'alt') el.setAttribute(k, tr(v));
       else if (k === 'checked') el.checked = !!v;
       else el.setAttribute(k, v === true ? '' : v);
     }
@@ -23,7 +56,7 @@ function h(tag, attrs, ...kids) {
 function append(el, kids) {
   for (const k of kids.flat(Infinity)) {
     if (k == null || k === false) continue;
-    el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+    el.appendChild(k instanceof Node ? k : document.createTextNode(typeof k === 'string' ? tr(k) : String(k)));
   }
   return el;
 }
@@ -35,11 +68,12 @@ async function api(method, url, body) {
   const opts = { method, headers: { 'X-AICNB': '1' }, credentials: 'same-origin' };
   if (body instanceof FormData) opts.body = body;
   else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  opts.headers['X-Lang'] = LANG;
   const res = await fetch('/api' + url, opts);
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (res.status === 401 && !url.startsWith('/auth/login')) { App.me = null; location.hash = '#/login'; throw new Error('Please sign in.'); }
-  if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status})`);
+  if (!res.ok) throw new Error(tr((data && data.error) || T('Request failed ({n})', { n: res.status })));
   return data;
 }
 const GET = url => api('GET', url);
@@ -51,29 +85,29 @@ function qs(obj) {
 }
 
 // ---------- formatting ----------
-const moneyFmt = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
+let moneyFmt = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
 function money(v) { return v == null ? '—' : moneyFmt.format(v); }
-function num(v) { return v == null ? '—' : new Intl.NumberFormat('en-CA').format(v); }
+function num(v) { return v == null ? '—' : new Intl.NumberFormat(LOCALE()).format(v); }
 function todayStr() { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
 function fmtDate(d) {
   if (!d) return '—';
   const dt = new Date(d.length === 10 ? d + 'T12:00:00' : d.replace(' ', 'T') + (d.includes('Z') || d.includes('+') ? '' : 'Z'));
   if (Number.isNaN(dt.getTime())) return d;
-  return dt.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+  return dt.toLocaleDateString(LOCALE(), { year: 'numeric', month: 'short', day: 'numeric' });
 }
 function fmtDateTime(d) {
   if (!d) return '—';
   const dt = new Date(d.replace(' ', 'T') + (d.includes('Z') || d.includes('+') ? '' : 'Z'));
-  return dt.toLocaleString('en-CA', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return dt.toLocaleString(LOCALE(), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 function timeAgo(d) {
   if (!d) return '';
   const dt = new Date(d.replace(' ', 'T') + (d.includes('Z') || d.includes('+') ? '' : 'Z'));
   const s = (Date.now() - dt.getTime()) / 1000;
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 86400 * 7) return `${Math.floor(s / 86400)} d ago`;
+  if (s < 60) return tr('just now');
+  if (s < 3600) return T('{n} min ago', { n: Math.floor(s / 60) });
+  if (s < 86400) return T('{n} h ago', { n: Math.floor(s / 3600) });
+  if (s < 86400 * 7) return T('{n} d ago', { n: Math.floor(s / 86400) });
   return fmtDate(d);
 }
 function daysLeft(date) {
@@ -94,8 +128,8 @@ function dueText(date, done) {
   if (d == null) return h('span', { class: 'muted' }, '—');
   if (done) return h('span', null, fmtDate(date));
   const cls = d < 0 ? 'red' : d <= 3 ? 'red' : d <= 7 ? 'orange' : '';
-  const t = d < 0 ? `${-d}d overdue` : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `in ${d}d`;
-  return h('span', { title: fmtDate(date) }, fmtDate(date), ' ', h('span', { class: `badge ${cls}` }, t));
+  const txt = d < 0 ? T('{n}d overdue', { n: -d }) : d === 0 ? tr('Today') : d === 1 ? tr('Tomorrow') : T('in {n}d', { n: d });
+  return h('span', { title: fmtDate(date) }, fmtDate(date), ' ', h('span', { class: `badge ${cls}` }, txt));
 }
 
 // Status vocabularies used across pages.
@@ -125,14 +159,14 @@ function progressBar(done, total, { label = true, over = false } = {}) {
   const pct = total ? Math.min(100, Math.round(100 * done / total)) : 0;
   return h('div', null,
     h('div', { class: `progress${over ? ' over' : pct >= 90 ? ' warn' : ''}` }, h('div', { style: { width: pct + '%' } })),
-    label ? h('div', { class: 'progress-label' }, total ? `${done}/${total} · ${pct}%` : 'No checklist yet') : null);
+    label ? h('div', { class: 'progress-label' }, total ? `${done}/${total} · ${pct} %`.replace(' %', LANG === 'fr' ? ' %' : '%') : 'No checklist yet') : null);
 }
 
 // ---------- toasts & modals ----------
 function toast(msg, err) {
-  const t = h('div', { class: 'toast' + (err ? ' err' : '') }, msg);
-  $('#toast-root').appendChild(t);
-  setTimeout(() => t.remove(), err ? 6000 : 3000);
+  const el = h('div', { class: 'toast' + (err ? ' err' : '') }, tr(msg));
+  $('#toast-root').appendChild(el);
+  setTimeout(() => el.remove(), err ? 6000 : 3000);
 }
 function closeModal() { clear($('#modal-root')); }
 function modal({ title, body, footer, wide }) {
@@ -162,7 +196,7 @@ function confirmBox(message, { okLabel = 'Confirm', danger = false } = {}) {
 async function buildField(f, value) {
   let input;
   const id = 'f_' + f.name;
-  if (f.type === 'textarea') input = h('textarea', { id, name: f.name, placeholder: f.placeholder }, value ?? '');
+  if (f.type === 'textarea') { input = h('textarea', { id, name: f.name, placeholder: f.placeholder }); input.value = value ?? ''; }
   else if (f.type === 'select') {
     let opts = typeof f.options === 'function' ? await f.options() : f.options;
     input = h('select', { id, name: f.name },
@@ -202,11 +236,11 @@ async function formModal({ title, fields, values = {}, submitLabel = 'Save', onS
     e.preventDefault();
     const data = readForm(form, fields);
     for (const f of fields) if (f.required && (data[f.name] == null || data[f.name] === '') && !f.disabled) {
-      err.textContent = `${f.label} is required.`; err.style.display = 'block'; return;
+      err.textContent = T('{field} is required.', { field: tr(f.label) }); err.style.display = 'block'; return;
     }
     btn.disabled = true;
     try { await onSubmit(data, form); closeModal(); }
-    catch (ex) { err.textContent = ex.message; err.style.display = 'block'; btn.disabled = false; }
+    catch (ex) { err.textContent = tr(ex.message); err.style.display = 'block'; btn.disabled = false; }
   });
   modal({ title, body: form, footer: [h('button', { type: 'button', onclick: closeModal }, 'Cancel'), btn] });
   btn.addEventListener('click', e => { e.preventDefault(); form.requestSubmit(); });
@@ -223,11 +257,11 @@ async function lookup(name, force) {
 }
 function invalidate(...names) { for (const n of names) delete App.lookups[n]; }
 const opt = {
-  users: async (roles) => (await lookup('users')).filter(u => !roles || roles.includes(u.role)).map(u => ({ value: u.id, label: `${u.name} — ${u.role_label}` })),
+  users: async (roles) => (await lookup('users')).filter(u => !roles || roles.includes(u.role)).map(u => ({ value: u.id, label: `${u.name} — ${tr(App.roles[u.role] || u.role_label)}` })),
   assignees: () => opt.users(['ceo', 'admin', 'finance', 'pm', 'intern']),
   funders: async () => (await lookup('funders')).map(f => ({ value: f.id, label: f.name })),
-  projects: async () => (await lookup('projects')).map(p => ({ value: p.id, label: p.name + (p.status === 'completed' ? ' (completed)' : '') })),
-  vendors: async () => (await lookup('vendors')).map(v => ({ value: v.id, label: `${v.name}${v.type === 'contractor' ? ' (contractor)' : ''}` })),
+  projects: async () => (await lookup('projects')).map(p => ({ value: p.id, label: p.name + (p.status === 'completed' ? ' ' + tr('(completed)') : '') })),
+  vendors: async () => (await lookup('vendors')).map(v => ({ value: v.id, label: `${v.name}${v.type === 'contractor' ? ' ' + tr('(contractor)') : ''}` })),
   applications: async () => (await lookup('applications')).map(a => ({ value: a.id, label: a.title })),
   list: arr => arr.map(x => ({ value: x, label: x }))
 };
@@ -264,7 +298,7 @@ function link(href, text) { return h('a', { href, onclick: e => e.stopPropagatio
 
 function downloadCSV(filename, cols, rows) {
   const esc = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const csv = [cols.map(c => esc(c.label)).join(','), ...rows.map(r => cols.map(c => esc(c.csv ? c.csv(r) : r[c.key])).join(','))].join('\n');
+  const csv = [cols.map(c => esc(tr(c.label))).join(','), ...rows.map(r => cols.map(c => esc(c.csv ? c.csv(r) : r[c.key])).join(','))].join('\n');
   const a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })), download: filename });
   document.body.appendChild(a); a.click(); a.remove();
 }
@@ -355,8 +389,8 @@ function renderShell() {
   const bell = h('button', { class: 'bell', title: 'Notifications', onclick: toggleNotifications }, '🔔', bellDot);
   const top = h('header', { class: 'topbar' },
     h('button', { class: 'menu-btn', onclick: () => sidebar.classList.toggle('open') }, '☰'),
-    h('div', { class: 'muted' }, App.settings.org_name), h('div', { class: 'spacer' }), bell,
-    h('div', { class: 'who' }, h('b', null, App.me.name), h('small', null, App.me.title || App.me.role_label)));
+    h('div', { class: 'muted' }, App.settings.org_name), h('div', { class: 'spacer' }), langSwitch(), bell,
+    h('div', { class: 'who' }, h('b', null, App.me.name), h('small', null, App.me.title || tr(App.me.role_label))));
   const main = h('main', { class: 'main' }, top, h('div', { class: 'content', id: 'content' }));
   clear($('#app')).appendChild(h('div', { class: 'shell' }, sidebar, main));
   sidebar.addEventListener('click', e => { if (e.target.closest('a')) sidebar.classList.remove('open'); });
@@ -381,7 +415,7 @@ function toggleNotifications() {
       h('button', { class: 'link', onclick: async () => { await api('POST', '/notifications/read', {}); dd.remove(); refreshBell(); } }, 'Mark all read')),
     rows.length ? rows.map(r => h('a', { class: 'n' + (r.read ? '' : ' unread'), href: r.link || '#/', onclick: async () => {
       dd.remove(); await api('POST', '/notifications/read', { ids: [r.id] }); refreshBell();
-    } }, r.message, h('small', null, timeAgo(r.created_at)))) : h('div', { class: 'n muted' }, 'You are all caught up.'));
+    } }, msgText(r), h('small', null, timeAgo(r.created_at)))) : h('div', { class: 'n muted' }, 'You are all caught up.'));
   document.body.appendChild(dd);
   setTimeout(() => document.addEventListener('click', function off(e) { if (!dd.contains(e.target)) { dd.remove(); document.removeEventListener('click', off); } }), 0);
 }
@@ -430,7 +464,7 @@ function renderLogin() {
     h('label', { class: 'field' }, h('span', null, 'Email'), email),
     h('label', { class: 'field' }, h('span', null, 'Password'), pw), btn,
     h('p', { class: 'help', style: { marginTop: '14px' } }, 'Forgot your password? Ask the CEO to reset it from User accounts.'));
-  clear($('#app')).appendChild(h('div', { class: 'login-wrap' }, form));
+  clear($('#app')).appendChild(h('div', { class: 'login-wrap' }, h('div', { class: 'login-lang' }, langSwitch()), form));
   email.focus();
 }
 
@@ -438,13 +472,28 @@ async function boot() {
   try {
     const me = await api('GET', '/auth/me');
     Object.assign(App, { me: me.user, caps: me.caps, res: me.resources, settings: me.settings, roles: me.roles, lookups: {} });
-  } catch { App.me = null; }
+    setLang(me.user.lang || me.settings.default_lang || 'fr', { save: false });
+  } catch { App.me = null; setLang(LANG, { save: false }); }
   if (!App.me) { renderLogin(); return; }
   renderShell();
   render();
 }
 setInterval(() => { if (App.me) refreshBell(); }, 60000);
 
+ // Notifications and activity entries carry a message key + params so each reader sees their own language.
+function msgText(row) {
+  if (row.msg_key) {
+    try {
+      const p = JSON.parse(row.msg_params || '{}');
+      for (const k of ['from', 'to']) if (p[k]) p[k] = tr(((STATUS[p.table] || {})[p[k]] || [p[k]])[0]);
+      if (p.entity) p.entity = tr(p.entity);
+      if (p.amount != null) p.amount = money(p.amount);
+      if (p.role) p.role = tr(App.roles[p.role] || p.role);
+      return T(row.msg_key, p);
+    } catch { /* fall through */ }
+  }
+  return row.message || row.summary || '';
+}
 const isManager = () => ['ceo', 'admin', 'pm'].includes(App.me.role);
 const canWrite = r => App.res[r] && App.res[r].write;
 const ownerFields = r => (App.res[r] && App.res[r].ownerEdit) || null;

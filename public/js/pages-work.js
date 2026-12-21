@@ -21,7 +21,7 @@ const APP_TABS = [
 ];
 const OPEN_APP = ['prospect', 'drafting', 'internal_review'];
 const deleteBtn = (resource, id, label, after) => h('button', { class: 'danger', onclick: async () => {
-  if (!(await confirmBox(`Delete this ${label}? This cannot be undone.`, { okLabel: 'Delete', danger: true }))) return;
+  if (!(await confirmBox(T('Delete this {label}? This cannot be undone.', { label: tr(label) }), { okLabel: 'Delete', danger: true }))) return;
   try { await api('DELETE', `/${resource}/${id}`); invalidate(resource); toast('Deleted'); after(); } catch (e) { toast(e.message, true); }
 } }, 'Delete');
 
@@ -29,13 +29,13 @@ const deleteBtn = (resource, id, label, after) => h('button', { class: 'danger',
 route('/', async view => {
   const d = await GET('/dashboard');
   const hour = new Date().getHours();
-  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  view.appendChild(pageHead(`${greet}, ${App.me.name.split(' ')[0]}`, { sub: `${App.me.role_label} · ${new Date().toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}` }));
+  const greet = hour < 12 ? 'Good morning, {name}' : hour < 18 ? 'Good afternoon, {name}' : 'Good evening, {name}';
+  view.appendChild(pageHead(T(greet, { name: App.me.name.split(' ')[0] }), { sub: `${tr(App.me.role_label)} · ${new Date().toLocaleDateString(LOCALE(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}` }));
 
   if (d.counts) {
     view.appendChild(h('div', { class: 'stats' },
-      stat('Current projects', d.counts.current_projects, `${d.counts.upcoming_projects} upcoming`, { href: '#/projects?tab=current' }),
-      stat('Applications in progress', d.counts.open_applications, `${d.counts.awaiting_decision} awaiting funder decision`, { href: '#/applications?tab=progress' }),
+      stat('Current projects', d.counts.current_projects, T('{n} upcoming', { n: d.counts.upcoming_projects }), { href: '#/projects?tab=current' }),
+      stat('Applications in progress', d.counts.open_applications, T('{n} awaiting funder decision', { n: d.counts.awaiting_decision }), { href: '#/applications?tab=progress' }),
       stat('Active programs', d.counts.active_programs, null, { href: '#/programs' }),
       stat('Overdue tasks', d.counts.overdue_tasks, null, { href: '#/tasks', warn: d.counts.overdue_tasks > 0 }),
       d.fiscal ? stat('Funding received (FY)', money(d.fiscal.received), `${fmtDate(d.fiscal.from)} – ${fmtDate(d.fiscal.to)}`, { href: '#/reports' }) : null,
@@ -46,9 +46,9 @@ route('/', async view => {
   const right = h('div');
 
   if (d.pending_expenses && d.pending_expenses.length) {
-    left.appendChild(card(`Expenses awaiting your approval (${d.pending_expenses.length})`, h('ul', { class: 'list' }, d.pending_expenses.map(t =>
+    left.appendChild(card(T('Expenses awaiting your approval ({n})', { n: d.pending_expenses.length }), h('ul', { class: 'list' }, d.pending_expenses.map(t =>
       h('li', null, h('div', { class: 'grow' }, h('div', { class: 'title' }, t.description || t.category || 'Expense', ' — ', money(t.total)),
-        h('div', { class: 'meta' }, [t.vendor_name, t.project_name, `entered by ${t.created_name}`, fmtDate(t.date)].filter(Boolean).join(' · '))),
+        h('div', { class: 'meta' }, [t.vendor_name, t.project_name, T('entered by {name}', { name: t.created_name }), fmtDate(t.date)].filter(Boolean).join(' · '))),
         h('button', { class: 'small', onclick: () => approveExpense(t.id, 'rejected') }, 'Reject'),
         h('button', { class: 'small primary', onclick: () => approveExpense(t.id, 'approved') }, 'Approve'))))));
   }
@@ -63,7 +63,7 @@ route('/', async view => {
   if (d.my_tasks) {
     left.appendChild(card('My tasks', d.my_tasks.length ? h('ul', { class: 'list' }, d.my_tasks.map(t =>
       h('li', null, h('div', { class: 'grow' }, h('a', { class: 'title', href: `#/tasks/${t.id}` }, t.title),
-        h('div', { class: 'meta' }, [t.project_name, t.created_name && `from ${t.created_name}`].filter(Boolean).join(' · '))),
+        h('div', { class: 'meta' }, [t.project_name, t.created_name && T('from {name}', { name: t.created_name })].filter(Boolean).join(' · '))),
         statusBadge('tasks', t.status), dueText(t.due_date)))) : h('div', { class: 'empty' }, 'No open tasks — nice work!'),
       h('a', { href: '#/tasks?mine=1', class: 'btn small' }, 'Open my board')));
   }
@@ -71,14 +71,14 @@ route('/', async view => {
   if (d.review_queue && d.review_queue.length) {
     left.appendChild(card('Needs your review', h('ul', { class: 'list' }, d.review_queue.map(t =>
       h('li', null, h('div', { class: 'grow' }, h('a', { class: 'title', href: `#/tasks/${t.id}` }, t.title),
-        h('div', { class: 'meta' }, t.assigned_name || 'Unassigned', ' · updated ', timeAgo(t.updated_at || t.created_at))), statusBadge('tasks', t.status))))));
+        h('div', { class: 'meta' }, t.assigned_name || 'Unassigned', ' · ', T('updated {when}', { when: timeAgo(t.updated_at || t.created_at) }))), statusBadge('tasks', t.status))))));
   }
 
   right.appendChild(card('Upcoming deadlines (45 days)', deadlineList(d.deadlines), h('a', { href: '#/deadlines', class: 'btn small' }, 'All deadlines')));
 
   if (d.recent_activity) {
     right.appendChild(card('Recent team activity', h('ul', { class: 'list' }, d.recent_activity.map(a =>
-      h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, a.user_name || 'System'), ' ', a.summary), h('div', { class: 'meta' }, timeAgo(a.created_at)))))),
+      h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, a.user_name || 'System'), ' ', msgText(a)), h('div', { class: 'meta' }, timeAgo(a.created_at)))))),
       h('a', { href: '#/activity', class: 'btn small' }, 'Full log')));
   }
   view.appendChild(h('div', { class: 'grid side' }, left, right));
@@ -93,9 +93,10 @@ const DEADLINE_TYPES = { application: ['Application', 'brand'], report: ['Funder
 function deadlineList(items) {
   if (!items.length) return h('div', { class: 'empty' }, 'No deadlines coming up.');
   return h('ul', { class: 'list' }, items.map(i => h('li', null, countdown(i.date),
-    h('div', { class: 'grow' }, h('a', { class: 'title', href: i.link }, i.title),
+    h('div', { class: 'grow' }, h('a', { class: 'title', href: i.link }, i.type === 'bill' ? T('Pay {vendor}: {desc}', { vendor: i.vendor || '—', desc: i.desc || '' })
+      : i.type === 'project_end' ? T('{name} ends', { name: i.title.replace(/ ends$/, '') }) : i.title),
       h('div', { class: 'meta' }, h('span', { class: `badge ${DEADLINE_TYPES[i.type][1]}` }, DEADLINE_TYPES[i.type][0]), ' ',
-        [i.context, i.who, fmtDate(i.date)].filter(Boolean).join(' · '))))));
+        [i.type === 'bill' ? money(i.amount) : i.context, i.who, fmtDate(i.date)].filter(Boolean).join(' · '))))));
 }
 
 // ======================= DEADLINES =======================
@@ -112,7 +113,7 @@ route('/deadlines', async (view, _p, q) => {
   ];
   for (const [label, fn] of buckets) {
     const rows = items.filter(fn);
-    if (rows.length) view.appendChild(card(`${label} (${rows.length})`, deadlineList(rows)));
+    if (rows.length) view.appendChild(card(`${tr(label)} (${rows.length})`, deadlineList(rows)));
   }
   if (!items.length) view.appendChild(card(null, h('div', { class: 'empty' }, 'No deadlines.')));
 });
@@ -188,7 +189,7 @@ route('/applications', async (view, _p, q) => {
     if (!groups.size) view.appendChild(card(null, h('div', { class: 'empty' }, 'No applications in this view.')));
     for (const [name, list] of [...groups.entries()].sort()) {
       const req = list.reduce((a, r) => a + (r.amount_requested || 0), 0);
-      view.appendChild(card(`${name} · ${list.length} application${list.length > 1 ? 's' : ''} · ${money(req)} requested`, table(cols, list, { onClick: open })));
+      view.appendChild(card(`${tr(name)} · ${T(list.length > 1 ? '{n} applications' : '{n} application', { n: list.length })} · ${T('{amount} requested', { amount: money(req) })}`, table(cols, list, { onClick: open })));
     }
   } else {
     view.appendChild(card(null, table(cols, filtered, { onClick: open, empty: 'No applications in this view.' })));
@@ -221,7 +222,7 @@ route('/applications/:id', async (view, { id }) => {
     const can = write || (owner && ownerAllowed.includes(s));
     const cls = `step${i < idx ? ' done' : ''}${i === idx ? ' current' : ''}`;
     return can && s !== a.status
-      ? h('button', { class: cls, title: 'Move to ' + STATUS.applications[s][0], onclick: () => setAppStatus(a, s) }, STATUS.applications[s][0])
+      ? h('button', { class: cls, title: T('Move to {status}', { status: tr(STATUS.applications[s][0]) }), onclick: () => setAppStatus(a, s) }, STATUS.applications[s][0])
       : h('div', { class: cls }, STATUS.applications[s][0]);
   }));
   if (['declined', 'withdrawn'].includes(a.status)) stepper.appendChild(h('div', { class: 'step current', style: { background: 'var(--red)' } }, STATUS.applications[a.status][0]));
@@ -230,7 +231,7 @@ route('/applications/:id', async (view, { id }) => {
   view.appendChild(h('div', { class: 'card' }, h('div', { class: 'row-flex', style: { gap: '20px', alignItems: 'center' } },
     countdown(a.deadline, { big: true, done: !open }),
     h('div', { class: 'grow', style: { flex: 1, minWidth: '240px' } },
-      h('div', { class: 'muted' }, open ? `Deadline ${fmtDate(a.deadline)}` : `Status: ${STATUS.applications[a.status][0]}`),
+      h('div', { class: 'muted' }, open ? T('Deadline {date}', { date: fmtDate(a.deadline) }) : T('Status: {status}', { status: tr(STATUS.applications[a.status][0]) })),
       stepper, h('div', { style: { marginTop: '8px' } }, progressBar(done, checklist.length))),
     write && !['approved', 'declined', 'withdrawn'].includes(a.status) ? h('div', { class: 'row-flex' },
       h('button', { class: 'small', onclick: () => recordDecision(a, 'approved') }, '✓ Record approval'),
@@ -258,7 +259,7 @@ route('/applications/:id', async (view, { id }) => {
     e.preventDefault();
     try { await api('POST', '/checklist', { application_id: a.id, label: e.target.value, position: checklist.length }); rerender(); } catch (ex) { toast(ex.message, true); }
   } });
-  const checklistCard = card(`Checklist (${done}/${checklist.length})`, h('div', null, checklist.length ? cl : h('div', { class: 'muted' }, 'No checklist items yet.'),
+  const checklistCard = card(T('Checklist ({done}/{total})', { done, total: checklist.length }), h('div', null, checklist.length ? cl : h('div', { class: 'muted' }, 'No checklist items yet.'),
     canCheck ? h('div', { class: 'mt' }, newItem) : null,
     canCheck && !checklist.length ? h('button', { class: 'small mt', onclick: async () => {
       for (const [i, label] of CHECKLIST_TEMPLATE.entries()) await api('POST', '/checklist', { application_id: a.id, label, position: i });
@@ -272,7 +273,7 @@ route('/applications/:id', async (view, { id }) => {
 });
 
 async function setAppStatus(a, status) {
-  try { await api('PATCH', `/applications/${a.id}`, { status }); invalidate('applications'); toast(`Moved to ${STATUS.applications[status][0]}`); rerender(); }
+  try { await api('PATCH', `/applications/${a.id}`, { status }); invalidate('applications'); toast(T('Moved to {status}', { status: tr(STATUS.applications[status][0]) })); rerender(); }
   catch (e) { toast(e.message, true); }
 }
 function recordDecision(a, status) {
@@ -306,7 +307,7 @@ route('/funders', async (view, _p, q) => {
   const sum = k => rows.reduce((a, r) => a + (r[k] || 0), 0);
   view.appendChild(card(null, table([
     { label: 'Funder', render: r => h('b', null, r.name) }, { label: 'Type', key: 'type' },
-    { label: 'Applications', num: true, render: r => `${r.application_count}${r.open_applications ? ` (${r.open_applications} open)` : ''}` },
+    { label: 'Applications', num: true, render: r => `${r.application_count}${r.open_applications ? ' ' + T('({n} open)', { n: r.open_applications }) : ''}` },
     { label: 'Requested', num: true, key: 'total_requested', render: r => money(r.total_requested) },
     { label: 'Awarded', num: true, key: 'total_awarded', render: r => money(r.total_awarded) },
     { label: 'Received', num: true, key: 'total_received', render: r => h('b', null, money(r.total_received)) }
@@ -321,7 +322,7 @@ route('/funders/:id', async (view, { id }) => {
       h('button', { class: 'primary', onclick: () => newApplication({ funder_id: f.id }) }, '+ Application to this funder'),
       h('button', { onclick: () => formModal({ title: 'Edit funder', fields: funderFields(), values: f, onSubmit: async d => { await api('PATCH', `/funders/${f.id}`, d); invalidate('funders'); rerender(); } }) }, 'Edit'),
       deleteBtn('funders', f.id, 'funder', () => { location.hash = '#/funders'; })] : null }));
-  view.appendChild(h('div', { class: 'stats' }, stat('Applications', f.application_count, `${f.open_applications} open`),
+  view.appendChild(h('div', { class: 'stats' }, stat('Applications', f.application_count, T('{n} open', { n: f.open_applications })),
     stat('Requested', money(f.total_requested)), stat('Awarded', money(f.total_awarded)), stat('Received', money(f.total_received))));
   view.appendChild(h('div', { class: 'grid side' }, h('div', null,
     card('Applications', table([
@@ -365,7 +366,7 @@ route('/projects', async (view, _p, q) => {
     { label: 'Manager', key: 'manager_name' },
     { label: 'Dates', render: r => `${fmtDate(r.start_date)} → ${fmtDate(r.end_date)}` },
     { label: 'Status', render: r => statusBadge('projects', r.status) },
-    { label: 'Budget used', render: r => h('div', { style: { width: '150px' } }, progressBar(r.spent, r.budget, { label: false, over: r.spent > r.budget }), h('div', { class: 'progress-label' }, `${money(r.spent)} of ${money(r.budget)}`)) },
+    { label: 'Budget used', render: r => h('div', { style: { width: '150px' } }, progressBar(r.spent, r.budget, { label: false, over: r.spent > r.budget }), h('div', { class: 'progress-label' }, T('{spent} of {budget}', { spent: money(r.spent), budget: money(r.budget) }))) },
     { label: 'Open tasks', num: true, key: 'open_tasks' },
     { label: 'Next report', render: r => (r.next_report_due ? dueText(r.next_report_due) : '—') }
   ], list, { onClick: r => { location.hash = `#/projects/${r.id}`; }, empty: 'No projects in this view.' })));
@@ -376,11 +377,11 @@ route('/projects/:id', async (view, { id }) => {
   const [p, reports, programs, tasks, budget, txs] = await Promise.all([GET(`/projects/${id}`), GET(`/funder_reports?project_id=${id}`), GET(`/programs?project_id=${id}`),
     App.res.tasks.read ? GET(`/tasks?project_id=${id}`) : [], canBudget ? GET(`/budget_lines?project_id=${id}`) : [], App.caps.finance ? GET(`/transactions?project_id=${id}`) : null]);
   const write = canWrite('projects');
-  view.appendChild(pageHead(p.name, { crumbs: [link('#/projects', 'Projects')], sub: [p.code, p.funder_name && `Funded by ${p.funder_name}`, p.manager_name && `Managed by ${p.manager_name}`].filter(Boolean).join(' · '),
+  view.appendChild(pageHead(p.name, { crumbs: [link('#/projects', 'Projects')], sub: [p.code, p.funder_name && T('Funded by {name}', { name: p.funder_name }), p.manager_name && T('Managed by {name}', { name: p.manager_name })].filter(Boolean).join(' · '),
     actions: write ? [h('button', { onclick: () => formModal({ title: 'Edit project', fields: projectFields(), values: p, onSubmit: async d => { await api('PATCH', `/projects/${p.id}`, d); invalidate('projects'); rerender(); } }) }, 'Edit'),
       deleteBtn('projects', p.id, 'project', () => { location.hash = '#/projects'; })] : null }));
   view.appendChild(h('div', { class: 'stats' }, stat('Status', statusBadge('projects', p.status), `${fmtDate(p.start_date)} → ${fmtDate(p.end_date)}`),
-    canBudget ? stat('Budget', money(p.budget)) : null, canBudget ? stat('Spent', money(p.spent), p.pending_spend ? `${money(p.pending_spend)} awaiting approval` : null, { warn: p.spent > p.budget }) : null,
+    canBudget ? stat('Budget', money(p.budget)) : null, canBudget ? stat('Spent', money(p.spent), p.pending_spend ? T('{amount} awaiting approval', { amount: money(p.pending_spend) }) : null, { warn: p.spent > p.budget }) : null,
     canBudget ? stat('Remaining', money(p.budget - p.spent), null, { warn: p.budget - p.spent < 0 }) : null,
     canBudget ? stat('Funding received', money(p.received)) : null, p.end_date && p.status !== 'completed' ? stat('Time left', countdown(p.end_date)) : null));
 
@@ -428,7 +429,7 @@ route('/projects/:id', async (view, { id }) => {
   right.appendChild(card('About', kv([['Funder', p.funder_id ? link(`#/funders/${p.funder_id}`, p.funder_name) : '—'], ['Manager', p.manager_name],
     ['Description', p.description ? h('div', { class: 'prewrap' }, p.description) : '—'], ['Objectives', p.objectives ? h('div', { class: 'prewrap' }, p.objectives) : '—']])));
   right.appendChild(card('Community programs', programs.length ? h('ul', { class: 'list' }, programs.map(pr => h('li', null, h('div', { class: 'grow' },
-    h('a', { class: 'title', href: `#/programs/${pr.id}` }, pr.name), h('div', { class: 'meta' }, `${pr.session_count} sessions · ${num(pr.total_attendance)} attendance`)), statusBadge('programs', pr.status))))
+    h('a', { class: 'title', href: `#/programs/${pr.id}` }, pr.name), h('div', { class: 'meta' }, T('{n} sessions · {att} attendance', { n: pr.session_count, att: num(pr.total_attendance) }))), statusBadge('programs', pr.status))))
     : h('div', { class: 'muted' }, 'No programs linked.'), canWrite('programs') ? h('button', { class: 'small', onclick: () => newProgram({ project_id: p.id }) }, '+ Program') : null));
   view.appendChild(h('div', { class: 'grid side' }, left, right));
 });
@@ -459,7 +460,7 @@ route('/programs', async (view, _p, q) => {
     { label: 'Program', render: r => h('div', null, h('b', null, r.name), h('div', { class: 'muted' }, [r.project_name, r.location].filter(Boolean).join(' · '))) },
     { label: 'Coordinator', key: 'coordinator_name' }, { label: 'Dates', render: r => `${fmtDate(r.start_date)} → ${fmtDate(r.end_date)}` },
     { label: 'Status', render: r => statusBadge('programs', r.status) }, { label: 'Sessions', num: true, key: 'session_count' },
-    { label: 'Participants', render: r => h('div', { style: { width: '140px' } }, progressBar(r.unique_participants, r.target_participants, { label: false }), h('div', { class: 'progress-label' }, `${num(r.unique_participants)}${r.target_participants ? ' / ' + num(r.target_participants) + ' target' : ''}`)) },
+    { label: 'Participants', render: r => h('div', { style: { width: '140px' } }, progressBar(r.unique_participants, r.target_participants, { label: false }), h('div', { class: 'progress-label' }, `${num(r.unique_participants)}${r.target_participants ? ' / ' + T('{n} target', { n: num(r.target_participants) }) : ''}`)) },
     { label: 'Total attendance', num: true, render: r => num(r.total_attendance) }
   ], rows.filter(r => t === 'all' || r.status === t), { onClick: r => { location.hash = `#/programs/${r.id}`; }, empty: 'No programs in this view.' })));
 });
@@ -469,12 +470,12 @@ route('/programs/:id', async (view, { id }) => {
     { name: 'attendance', label: 'Total attendance', type: 'number', min: 0 }, { name: 'new_participants', label: 'First-time participants', type: 'number', min: 0, help: 'Used to count unique people reached.' },
     { name: 'volunteers', label: 'Volunteers', type: 'number', min: 0 }, { name: 'volunteer_hours', label: 'Volunteer hours', type: 'number', step: '0.5', min: 0 },
     { name: 'notes', label: 'Notes, outcomes, testimonials', type: 'textarea' }];
-  view.appendChild(pageHead(p.name, { crumbs: [link('#/programs', 'Programs')], sub: [p.project_name, p.location, p.coordinator_name && `Coordinator: ${p.coordinator_name}`].filter(Boolean).join(' · '),
+  view.appendChild(pageHead(p.name, { crumbs: [link('#/programs', 'Programs')], sub: [p.project_name, p.location, p.coordinator_name && T('Coordinator: {name}', { name: p.coordinator_name })].filter(Boolean).join(' · '),
     actions: [h('button', { class: 'primary', onclick: () => formModal({ title: 'Log a session', fields: sFields, values: { date: todayStr() }, onSubmit: async d => { await api('POST', '/program_sessions', { ...d, program_id: p.id }); rerender(); } }) }, '+ Log session'),
       canWrite('programs') ? h('button', { onclick: () => formModal({ title: 'Edit program', fields: programFields(), values: p, onSubmit: async d => { await api('PATCH', `/programs/${p.id}`, d); invalidate('programs'); rerender(); } }) }, 'Edit') : null,
       canWrite('programs') ? deleteBtn('programs', p.id, 'program', () => { location.hash = '#/programs'; }) : null] }));
   view.appendChild(h('div', { class: 'stats' }, stat('Status', statusBadge('programs', p.status), `${fmtDate(p.start_date)} → ${fmtDate(p.end_date)}`),
-    stat('Sessions held', p.session_count), stat('People reached', num(p.unique_participants), p.target_participants ? `target ${num(p.target_participants)}` : null),
+    stat('Sessions held', p.session_count), stat('People reached', num(p.unique_participants), p.target_participants ? T('target {n}', { n: num(p.target_participants) }) : null),
     stat('Total attendance', num(p.total_attendance)), stat('Volunteer hours', num(p.volunteer_hours))));
   view.appendChild(card('Sessions & attendance', table([{ label: 'Date', render: r => fmtDate(r.date) }, { label: 'Session', key: 'title' },
     { label: 'Attendance', num: true, key: 'attendance' }, { label: 'New', num: true, key: 'new_participants' }, { label: 'Volunteers', num: true, key: 'volunteers' },
@@ -510,7 +511,7 @@ function allowedTaskStatuses(t) {
   return [];
 }
 async function moveTask(t, status) {
-  try { await api('PATCH', `/tasks/${t.id}`, { status }); toast(`Moved to ${STATUS.tasks[status][0]}`); rerender(); } catch (e) { toast(e.message, true); }
+  try { await api('PATCH', `/tasks/${t.id}`, { status }); toast(T('Moved to {status}', { status: tr(STATUS.tasks[status][0]) })); rerender(); } catch (e) { toast(e.message, true); }
 }
 route('/tasks', async (view, _p, q) => {
   const [rows, people] = await Promise.all([GET('/tasks'), lookup('users')]);

@@ -3,6 +3,7 @@
 // Usage: npm run seed:demo   (refuses to run if funders already exist)
 const { get, run, tx } = require('./db');
 const { hashPassword } = require('./auth');
+const { notify, logActivity } = require('./events');
 
 if (get('SELECT 1 AS x FROM funders LIMIT 1')) {
   console.error('The database already has data — demo seed skipped. Delete data/aicnb.db to start over.');
@@ -140,11 +141,10 @@ tx(() => {
   task('Translate flyers into French', users.intern2, d(-15), 'done', { project: P.newcomer });
   task('Research new funders for 2027 newcomer programming', users.intern, d(20), 'blocked', { desc: 'Waiting on list of past funders from the CEO.' });
 
-  const note = (u, m, l) => run('INSERT INTO notifications (user_id, message, link) VALUES (?, ?, ?)', u, m, l);
-  note(users.intern, 'New task assigned to you: “Draft project narrative for Women Entrepreneurs Network”', '#/tasks');
-  note(users.ceo, 'Expense awaiting approval: Catering – mentorship evening ($747.50)', '#/finance?status=pending');
-  note(users.pm, 'Fatou Ndiaye submitted “Prepare budget justification – Seniors program” for review', '#/tasks');
-  run("INSERT INTO activity_log (user_id, action, entity, summary) VALUES (?, 'created', 'demo', 'Loaded demo data')", users.ceo);
+  notify(users.intern, { key: 'New task assigned to you: “{title}”', params: { title: 'Draft project narrative for Women Entrepreneurs Network' } }, '#/tasks');
+  notify(users.ceo, { key: 'Expense awaiting approval: {title} ({amount})', params: { title: 'Catering – mentorship evening', amount: 747.5 } }, '#/finance?status=pending');
+  notify(users.pm, { key: '{name} submitted “{title}” for review', params: { name: 'Fatou Ndiaye', title: 'Prepare budget justification – Seniors program' } }, '#/tasks');
+  logActivity(users.ceo, 'created', 'demo', null, { key: 'Loaded demo data', params: {} });
 });
 
 console.log(`Demo data loaded. Sign in with any of these (password: ${DEMO_PW}):

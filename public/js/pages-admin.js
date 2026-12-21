@@ -14,7 +14,7 @@ function bars(rows, { label, a, b, aLabel, bLabel, fmt = money }) {
 route('/reports', async (view, _p, q) => {
   const r = await GET('/reports' + qs({ from: q.from, to: q.to }));
   const section = q.section || 'funding';
-  view.appendChild(pageHead('Reports', { sub: `Period: ${fmtDate(r.from)} – ${fmtDate(r.to)}. All figures are calculated from what administrators have entered.`,
+  view.appendChild(pageHead('Reports', { sub: T('Period: {from} – {to}. All figures are calculated from what administrators have entered.', { from: fmtDate(r.from), to: fmtDate(r.to) }),
     actions: [h('button', { onclick: () => window.print() }, '🖨 Print / PDF')] }));
   const from = h('input', { type: 'date', value: r.from });
   const to = h('input', { type: 'date', value: r.to });
@@ -22,8 +22,8 @@ route('/reports', async (view, _p, q) => {
   const fyMonth = r.fiscal_default.from.slice(5, 7);
   const fy = y => ({ from: `${y}-${fyMonth}-01`, to: new Date(Date.UTC(y + 1, parseInt(fyMonth, 10) - 1, 1) - 864e5).toISOString().slice(0, 10) });
   view.appendChild(h('div', { class: 'filters no-print' }, 'From', from, 'to', to, h('button', { onclick: () => setQuery({ from: from.value, to: to.value }) }, 'Apply'),
-    [0, 1, 2].map(i => { const p = fy(fyStartYear - i); return h('button', { class: 'small', onclick: () => setQuery(p) }, `FY ${fyStartYear - i}-${String(fyStartYear - i + 1).slice(2)}`); }),
-    h('button', { class: 'small', onclick: () => setQuery({ from: `${new Date().getFullYear()}-01-01`, to: `${new Date().getFullYear()}-12-31` }) }, `Calendar ${new Date().getFullYear()}`)));
+    [0, 1, 2].map(i => { const p = fy(fyStartYear - i); return h('button', { class: 'small', onclick: () => setQuery(p) }, `${tr('FY')} ${fyStartYear - i}-${String(fyStartYear - i + 1).slice(2)}`); }),
+    h('button', { class: 'small', onclick: () => setQuery({ from: `${new Date().getFullYear()}-01-01`, to: `${new Date().getFullYear()}-12-31` }) }, T('Calendar {year}', { year: new Date().getFullYear() }))));
 
   const totalAwarded = r.funders.reduce((a, f) => a + f.awarded, 0);
   const totalReceived = r.funders.reduce((a, f) => a + f.received_all_time, 0);
@@ -71,7 +71,7 @@ route('/reports', async (view, _p, q) => {
   }
   if (section === 'tax') {
     view.appendChild(card('Sales tax (HST) summary', h('div', null, kv([['HST/GST paid on approved expenses', h('b', null, money(r.tax.paid))],
-      ['HST collected on income', money(r.tax.collected)], [`Estimated rebate (${r.tax.rebate_rate}%)`, money(r.tax.estimated_rebate)]]),
+      ['HST collected on income', money(r.tax.collected)], [T('Estimated rebate ({rate}%)', { rate: r.tax.rebate_rate }), money(r.tax.estimated_rebate)]]),
     h('p', { class: 'help mt' }, 'Charities and qualifying non-profits may claim a Public Service Bodies’ Rebate on HST paid. The rebate rate used here is set in Settings — confirm the correct rate and filing periods with your accountant or the CRA before filing.'))));
     const cols = [{ label: 'Contractor', key: 'name' }, { label: 'BN / HST #', key: 'hst_number' }, { label: 'Payments', num: true, key: 'payments' },
       { label: 'Tax included', num: true, key: 'tax', render: c => money(c.tax) }, { label: 'Total paid', num: true, key: 'total', render: c => h('b', null, money(c.total)) },
@@ -90,7 +90,7 @@ route('/reports', async (view, _p, q) => {
     view.appendChild(card('Community reach by program (period)', table(cols, r.programs), h('button', { class: 'small', onclick: () => downloadCSV('program-reach.csv', cols, r.programs) }, '⬇ CSV')));
   }
   if (section === 'team') {
-    view.appendChild(card('Team performance (period)', table([{ label: 'Name', key: 'name' }, { label: 'Role', render: t => App.roles[t.role] },
+    view.appendChild(card('Team performance (period)', table([{ label: 'Name', key: 'name' }, { label: 'Role', render: m => tr(App.roles[m.role]) },
       { label: 'Tasks completed', num: true, key: 'tasks_done' }, { label: 'Open tasks', num: true, key: 'tasks_open' },
       { label: 'Overdue', num: true, render: t => (t.tasks_overdue ? h('span', { class: 'badge red' }, t.tasks_overdue) : 0) },
       { label: 'Applications submitted', num: true, key: 'applications_submitted' }], r.team)));
@@ -113,8 +113,8 @@ route('/team', async view => {
 route('/team/:id', async (view, { id }) => {
   const [team, log, tasks, apps] = await Promise.all([GET('/team'), GET(`/activity?user_id=${id}`), GET(`/tasks?assigned_to=${id}`), GET(`/applications?assigned_to=${id}`)]);
   const u = team.find(x => String(x.id) === id) || { name: 'User', stats: {} };
-  view.appendChild(pageHead(u.name, { crumbs: [link('#/team', 'Team overview')], sub: `${u.title || ''} ${u.role_label ? '· ' + u.role_label : ''} · ${u.email || ''}`,
-    actions: canWrite('tasks') ? h('button', { class: 'primary', onclick: () => newTask({ assigned_to: u.id }) }, `+ Assign a task to ${u.name.split(' ')[0]}`) : null }));
+  view.appendChild(pageHead(u.name, { crumbs: [link('#/team', 'Team overview')], sub: `${u.title || ''} ${u.role_label ? '· ' + tr(u.role_label) : ''} · ${u.email || ''}`,
+    actions: canWrite('tasks') ? h('button', { class: 'primary', onclick: () => newTask({ assigned_to: u.id }) }, T('+ Assign a task to {name}', { name: u.name.split(' ')[0] })) : null }));
   view.appendChild(h('div', { class: 'stats' }, stat('Open tasks', u.stats.open_tasks), stat('Overdue', u.stats.overdue_tasks, null, { warn: u.stats.overdue_tasks > 0 }),
     stat('Done in 30 days', u.stats.done_30d), stat('Open applications', u.stats.open_applications)));
   view.appendChild(h('div', { class: 'grid cols-2' }, h('div', null, card('Tasks', taskMiniList(tasks.filter(t => t.status !== 'done'))),
@@ -124,14 +124,14 @@ route('/team/:id', async (view, { id }) => {
 });
 function activityList(rows) {
   if (!rows.length) return h('div', { class: 'empty' }, 'No activity.');
-  return h('ul', { class: 'list' }, rows.map(a => h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, a.user_name || 'System'), ' ', a.summary),
-    h('div', { class: 'meta' }, fmtDateTime(a.created_at), ' · ', a.entity)))));
+  return h('ul', { class: 'list' }, rows.map(a => h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, a.user_name || 'System'), ' ', msgText(a)),
+    h('div', { class: 'meta' }, fmtDateTime(a.created_at), ' · ', tr(a.entity.replace(/_/g, ' ')))))));
 }
 route('/activity', async (view, _p, q) => {
   const [rows, people] = await Promise.all([GET('/activity' + qs({ user_id: q.user_id, entity: q.entity, from: q.from, to: q.to })), lookup('users')]);
   const entities = ['applications', 'projects', 'programs', 'program_sessions', 'tasks', 'transactions', 'vendors', 'funders', 'funder_reports', 'budget_lines', 'users', 'settings'];
   view.appendChild(pageHead('Activity log', { sub: 'A permanent record of who entered or changed what, and when.',
-    actions: h('button', { onclick: () => downloadCSV('activity-log.csv', [{ label: 'When', key: 'created_at' }, { label: 'Who', key: 'user_name' }, { label: 'Action', key: 'action' }, { label: 'Section', key: 'entity' }, { label: 'Summary', key: 'summary' }], rows) }, '⬇ CSV') }));
+    actions: h('button', { onclick: () => downloadCSV('activity-log.csv', [{ label: 'When', key: 'created_at' }, { label: 'Who', key: 'user_name' }, { label: 'Action', key: 'action' }, { label: 'Section', key: 'entity' }, { label: 'Summary', csv: msgText }], rows) }, '⬇ CSV') }));
   view.appendChild(h('div', { class: 'filters' },
     h('select', { onchange: e => setQuery({ user_id: e.target.value }) }, h('option', { value: '' }, 'Everyone'), people.map(u => h('option', { value: u.id, selected: q.user_id === String(u.id) }, u.name))),
     h('select', { onchange: e => setQuery({ entity: e.target.value }) }, h('option', { value: '' }, 'All sections'), entities.map(x => h('option', { value: x, selected: q.entity === x }, x.replace(/_/g, ' ')))),
@@ -152,7 +152,7 @@ route('/users', async view => {
   view.appendChild(card(null, table([{ label: 'Name', render: u => h('b', null, u.name) }, { label: 'Email', key: 'email' }, { label: 'Role', key: 'role_label' }, { label: 'Title', key: 'title' },
     { label: 'Status', render: u => (u.active ? h('span', { class: 'badge green' }, 'Active') : h('span', { class: 'badge' }, 'Deactivated')) },
     { label: 'Last sign-in', render: u => (u.last_login ? timeAgo(u.last_login) : 'never') }], users, {
-    onClick: u => formModal({ title: `Edit ${u.name}`, values: { ...u, active: u.active },
+    onClick: u => formModal({ title: T('Edit {name}', { name: u.name }), values: { ...u, active: u.active },
       fields: [...fields.slice(0, 5), { name: 'password', label: 'Reset password (optional)', type: 'text', help: 'Leave blank to keep the current password.' }, { name: 'active', label: 'Account active', type: 'checkbox' }],
       onSubmit: async d => { if (!d.password) delete d.password; await api('PATCH', `/users/${u.id}`, d); invalidate('users'); toast('Saved'); rerender(); } }) })));
   view.appendChild(card('What each role can do', table([{ label: 'Role', key: 'r' }, { label: 'Access', key: 'a' }], [
@@ -169,7 +169,8 @@ route('/users', async view => {
 route('/settings', async view => {
   const s = await GET('/settings');
   const fields = [{ name: 'org_name', label: 'Organization name', full: true }, { name: 'org_short', label: 'Short name' },
-    { name: 'fiscal_year_start', label: 'Fiscal year starts in', type: 'select', options: ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map(m => ({ value: m, label: new Date(2000, Number(m) - 1, 1).toLocaleString('en-CA', { month: 'long' }) })) },
+    { name: 'default_lang', label: 'Default language', type: 'select', required: true, options: [{ value: 'fr', label: 'Français' }, { value: 'en', label: 'English' }], help: 'Used for people who have not picked a language yet.' },
+    { name: 'fiscal_year_start', label: 'Fiscal year starts in', type: 'select', options: ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map(m => ({ value: m, label: new Date(2000, Number(m) - 1, 1).toLocaleString(LOCALE(), { month: 'long' }) })) },
     { name: 'tax_rate', label: 'Sales tax rate (%)', type: 'number', step: '0.01', help: 'New Brunswick HST is 15%.' },
     { name: 'tax_rebate_rate', label: 'Estimated HST rebate (%)', type: 'number', step: '0.01', help: 'Used only for the estimate in Reports. Confirm with your accountant.' },
     { name: 'expense_categories', label: 'Expense / budget categories (comma separated)', type: 'textarea' },
@@ -187,7 +188,7 @@ route('/settings', async view => {
 
 // ---------- profile ----------
 route('/profile', async view => {
-  view.appendChild(pageHead('My profile', { sub: `${App.me.name} · ${App.me.email} · ${App.me.role_label}` }));
+  view.appendChild(pageHead('My profile', { sub: `${App.me.name} · ${App.me.email} · ${tr(App.me.role_label)}` }));
   if (App.me.must_change_password) view.appendChild(h('div', { class: 'notice' }, 'Please choose a new password before continuing.'));
   const fields = [{ name: 'current', label: 'Current password', type: 'password', required: true }, { name: 'next', label: 'New password', type: 'password', required: true, help: 'At least 8 characters, with letters and numbers.' },
     { name: 'confirm', label: 'Confirm new password', type: 'password', required: true }];

@@ -145,3 +145,19 @@ test('deadlines and dashboard load for every role', async () => {
     assert.equal((await s('GET', '/auth/me')).status, 200, email);
   }
 });
+
+test('language preference is saved, and messages carry translatable keys', async () => {
+  const intern = await login('intern@aiacnb.ca');
+  assert.equal((await intern('PATCH', '/auth/lang', { lang: 'en' })).status, 200);
+  assert.equal((await intern('GET', '/auth/me')).body.user.lang, 'en');
+  assert.equal((await intern('PATCH', '/auth/lang', { lang: 'xx' })).body.lang, 'fr');
+  const pm = await login('pm@aiacnb.ca');
+  await pm('POST', '/tasks', { title: 'Traduire le rapport', assigned_to: uid('intern@aiacnb.ca'), priority: 'normal', status: 'todo' });
+  const n = (await intern('GET', '/notifications')).body.find(x => x.message.includes('Traduire le rapport'));
+  assert.equal(n.msg_key, 'New task assigned to you: “{title}”');
+  assert.equal(JSON.parse(n.msg_params).title, 'Traduire le rapport');
+  const ceo = await login('ceo@aiacnb.ca');
+  const log = (await ceo('GET', '/activity')).body.find(l => l.msg_key === 'Created {entity} “{title}”');
+  assert.ok(log);
+  assert.equal((await ceo('GET', '/auth/me')).body.settings.default_lang, 'fr');
+});

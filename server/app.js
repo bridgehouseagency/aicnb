@@ -24,7 +24,7 @@ const upload = multer({
 
 function publicUser(u) {
   return { id: u.id, name: u.name, email: u.email, role: u.role, role_label: auth.ROLES[u.role], title: u.title, phone: u.phone,
-    active: !!u.active, last_login: u.last_login, created_at: u.created_at, must_change_password: !!u.must_change_password };
+    active: !!u.active, lang: u.lang || null, last_login: u.last_login, created_at: u.created_at, must_change_password: !!u.must_change_password };
 }
 
 function cents(v) { return Math.round((v || 0)) / 100; }
@@ -67,7 +67,7 @@ function createApp() {
     auth.clearFailures(key);
     const token = auth.createSession(u.id);
     run("UPDATE users SET last_login = datetime('now') WHERE id = ?", u.id);
-    logActivity(u.id, 'login', 'users', u.id, `${u.name} signed in`);
+    logActivity(u.id, 'login', 'users', u.id, { key: '{name} signed in', params: { name: u.name } });
     res.set('Set-Cookie', auth.sessionCookie(token, req)).json({ user: publicUser(u) });
   });
 
@@ -87,9 +87,15 @@ function createApp() {
     }]));
     const s = getSettings();
     res.json({ user: publicUser(u), caps, resources, roles: auth.ROLES,
-      settings: { org_name: s.org_name, org_short: s.org_short, tax_rate: s.tax_rate, fiscal_year_start: s.fiscal_year_start,
+      settings: { default_lang: s.default_lang || 'fr', org_name: s.org_name, org_short: s.org_short, tax_rate: s.tax_rate, fiscal_year_start: s.fiscal_year_start,
         expense_categories: s.expense_categories.split(',').map(x => x.trim()).filter(Boolean),
         income_categories: s.income_categories.split(',').map(x => x.trim()).filter(Boolean) } });
+  });
+
+  api.patch('/auth/lang', (req, res) => {
+    const lang = (req.body || {}).lang === 'en' ? 'en' : 'fr';
+    run('UPDATE users SET lang = ? WHERE id = ?', lang, req.user.id);
+    res.json({ ok: true, lang });
   });
 
   api.post('/auth/password', (req, res) => {
@@ -100,7 +106,7 @@ function createApp() {
     if (err) throw httpError(400, err);
     run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', auth.hashPassword(nextPw), u.id);
     run('DELETE FROM sessions WHERE user_id = ? AND token <> ?', u.id, req.sessionToken);
-    logActivity(u.id, 'updated', 'users', u.id, 'Changed own password');
+    logActivity(u.id, 'updated', 'users', u.id, { key: 'Changed own password', params: {  } });
     res.json({ ok: true });
   });
 
@@ -124,7 +130,7 @@ function createApp() {
     if (get('SELECT 1 AS x FROM users WHERE email = ?', email.trim())) throw httpError(400, 'That email is already in use.');
     const info = run('INSERT INTO users (name, email, role, title, phone, password_hash, must_change_password) VALUES (?, ?, ?, ?, ?, ?, 1)',
       name.trim(), email.trim(), role, title || null, phone || null, auth.hashPassword(password));
-    logActivity(req.user.id, 'created', 'users', Number(info.lastInsertRowid), `Created account for ${name} (${auth.ROLES[role]})`);
+    logActivity(req.user.id, 'created', 'users', Number(info.lastInsertRowid), { key: 'Created account for {name} ({role})', params: { name, role } });
     res.status(201).json(publicUser(get('SELECT * FROM users WHERE id = ?', info.lastInsertRowid)));
   });
 
@@ -148,16 +154,16 @@ function createApp() {
     const cols = Object.keys(upd);
     if (cols.length) run(`UPDATE users SET ${cols.map(c => c + ' = ?').join(', ')} WHERE id = ?`, ...cols.map(c => upd[c]), id);
     if (upd.active === 0 || upd.password_hash) run('DELETE FROM sessions WHERE user_id = ?', id);
-    logActivity(req.user.id, 'updated', 'users', id, `Updated account for ${u.name}${upd.password_hash ? ' (password reset)' : ''}${upd.active === 0 ? ' (deactivated)' : ''}`);
+    logActivity(req.user.id, 'updated', 'users', id, { key: upd.active === 0 ? 'Deactivated account for {name}' : upd.password_hash ? 'Reset password for {name}' : 'Updated account for {name}', params: { name: u.name } });
     res.json(publicUser(get('SELECT * FROM users WHERE id = ?', id)));
   });
 
   // ---------- settings ----------
   api.get('/settings', auth.requireCap('settings'), (_req, res) => res.json(getSettings()));
   api.patch('/settings', auth.requireCap('settings'), (req, res) => {
-    const allowed = ['org_name', 'org_short', 'tax_rate', 'tax_rebate_rate', 'fiscal_year_start', 'expense_categories', 'income_categories'];
+    const allowed = ['default_lang', 'org_name', 'org_short', 'tax_rate', 'tax_rebate_rate', 'fiscal_year_start', 'expense_categories', 'income_categories'];
     for (const k of allowed) if (k in (req.body || {})) run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', k, String(req.body[k]));
-    logActivity(req.user.id, 'updated', 'settings', null, 'Updated organization settings');
+    logActivity(req.user.id, 'updated', 'settings', null, { key: 'Updated organization settings', params: {  } });
     res.json(getSettings());
   });
 
@@ -198,8 +204,8 @@ function createApp() {
     const title = row.title || row.name || `#${id}`;
     const link = entity === 'funder_reports' ? `#/projects/${row.project_id}` : `#/${entity}/${id}`;
     const people = new Set([row.assigned_to, row.created_by, row.manager_id].filter(x => x && x !== req.user.id));
-    for (const p of people) notify(p, `${req.user.name} commented on “${title}”`, link);
-    logActivity(req.user.id, 'commented', entity, id, `Commented on “${title}”`);
+    for (const p of people) notify(p, { key: '{name} commented on “{title}”', params: { name: req.user.name, title } }, link);
+    logActivity(req.user.id, 'commented', entity, id, { key: 'Commented on “{title}”', params: { title } });
     res.status(201).json(get('SELECT c.*, u.name AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ?', info.lastInsertRowid));
   });
 
@@ -216,7 +222,7 @@ function createApp() {
     const pid = Number(info.lastInsertRowid);
     run('UPDATE applications SET project_id = ?, updated_at = ? WHERE id = ?', pid, new Date().toISOString(), a.id);
     run("INSERT INTO funder_reports (project_id, title, status, created_by) VALUES (?, 'Final report to funder', 'pending', ?)", pid, req.user.id);
-    logActivity(req.user.id, 'created', 'projects', pid, `Created project “${a.title}” from approved application`);
+    logActivity(req.user.id, 'created', 'projects', pid, { key: 'Created project “{title}” from approved application', params: { title: a.title } });
     res.status(201).json(present(R.projects, fetchOne(R.projects, req.user, pid)));
   });
 
@@ -229,7 +235,7 @@ function createApp() {
     if (t.receipt_file) fs.rmSync(path.join(UPLOAD_DIR, path.basename(t.receipt_file)), { force: true });
     run('UPDATE transactions SET receipt_file = ?, receipt_name = ?, updated_at = ? WHERE id = ?', req.file.filename,
       req.file.originalname.slice(0, 200), new Date().toISOString(), id);
-    logActivity(req.user.id, 'uploaded', 'transactions', id, `Attached receipt “${req.file.originalname}”`);
+    logActivity(req.user.id, 'uploaded', 'transactions', id, { key: 'Attached receipt “{title}”', params: { title: req.file.originalname } });
     res.json({ ok: true, receipt_name: req.file.originalname });
   });
   api.get('/transactions/:id/receipt', auth.requireCap('finance'), (req, res) => {
@@ -272,7 +278,7 @@ function createApp() {
     }
     if (auth.can(user, 'finance')) {
       for (const t of all("SELECT t.*, v.name AS vendor_name FROM transactions t LEFT JOIN vendors v ON v.id = t.vendor_id WHERE t.due_date IS NOT NULL AND t.kind = 'expense' AND t.status IN ('pending','approved')")) {
-        push('bill', `Pay ${t.vendor_name || 'bill'}: ${t.description || ''}`.trim(), t.due_date, { id: t.id, link: '#/finance', status: t.status, context: `$${(t.total / 100).toFixed(2)}` });
+        push('bill', `Pay ${t.vendor_name || 'bill'}: ${t.description || ''}`.trim(), t.due_date, { id: t.id, link: '#/finance', status: t.status, vendor: t.vendor_name, desc: t.description, amount: t.total / 100 });
       }
     }
     return items.filter(i => includePast || i.days_left >= 0).sort((a, b) => a.date.localeCompare(b.date));

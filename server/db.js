@@ -245,7 +245,19 @@ CREATE INDEX IF NOT EXISTS idx_comments ON comments(entity, entity_id);
 CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_log(user_id, created_at);
 `);
 
+// Lightweight migrations for databases created by earlier versions.
+function addColumn(table, col, decl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+  if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${decl}`);
+}
+addColumn('users', 'lang', "TEXT CHECK (lang IN ('fr','en'))");
+addColumn('notifications', 'msg_key', 'TEXT');
+addColumn('notifications', 'msg_params', 'TEXT');
+addColumn('activity_log', 'msg_key', 'TEXT');
+addColumn('activity_log', 'msg_params', 'TEXT');
+
 const DEFAULT_SETTINGS = {
+  default_lang: 'fr',        // interface language for users who have not chosen one
   org_name: 'AIAC-NB — Association Initiatives Afro-Canadiennes du Nouveau-Brunswick',
   org_short: 'AIAC-NB',
   tax_rate: '15',            // New Brunswick HST (%)

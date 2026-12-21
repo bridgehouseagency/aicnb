@@ -4,6 +4,10 @@ Internal web application for **AIAC-NB — Association Initiatives Afro-Canadien
 
 Every staff member has their own login. What they see depends on their role, and the CEO can see everyone's work.
 
+**Bilingual / Bilingue.** The whole interface is available in French (the default) and English. Each person switches with the **FR | EN** button at the top of the page. Their choice is saved to their account, so it follows them to any device. Dates and amounts use Canadian French or English formats (e.g. `17 047,50 $` / `$17,047.50`). Notifications and activity-log entries appear in each reader's own language. The CEO can change the organization's default language in **Settings**.
+
+To correct or improve a French translation, edit `public/js/i18n-fr.js`. Each line maps the English text to its French version: change only the right-hand side. Records you enter (project names, notes and so on) are shown exactly as typed. Default budget categories are stored in English and displayed in French.
+
 ## What's inside
 
 | Section | What it does |
@@ -96,7 +100,8 @@ server/
   seed-demo.js    sample data
 public/
   index.html, styles.css
-  js/core.js            helpers, router, layout, forms
+  js/i18n-fr.js         French translations (English text → French)
+  js/core.js            helpers, translation, router, layout, forms
   js/pages-work.js      dashboard, deadlines, applications, funders, projects, programs, tasks
   js/pages-finance.js   expenses, income, vendors
   js/pages-admin.js     reports, team, activity, users, settings, profile
@@ -105,7 +110,6 @@ test/api.test.js  permission and workflow tests
 
 ## Ideas for next steps
 
-- French and English interface (the province is bilingual).
 - Email reminders, such as 7 days and 1 day before a deadline and when a task is assigned.
 - A document library per project (agreements, signed contracts, final reports).
 - Participant and volunteer registry with consent, for richer demographic reporting.

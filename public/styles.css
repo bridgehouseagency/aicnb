@@ -142,7 +142,7 @@ tfoot td { font-weight: 700; background: #fafbfa; }
 
 /* Pipeline stepper */
 .stepper { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0 4px; }
-.stepper .step { flex: 1; min-width: 90px; text-align: center; padding: 6px 4px; border-radius: 6px; background: var(--grey-soft); color: var(--muted); font-size: 12px; font-weight: 600; border: 0; cursor: default; justify-content: center; }
+.stepper .step { flex: 1; min-width: 70px; text-align: center; padding: 6px 4px; border-radius: 6px; background: var(--grey-soft); color: var(--muted); font-size: 12px; font-weight: 600; border: 0; cursor: default; justify-content: center; }
 .stepper .step.done { background: var(--brand-soft); color: var(--brand); }
 .stepper .step.current { background: var(--brand); color: #fff; }
 .stepper button.step { cursor: pointer; }
@@ -237,3 +237,8 @@ tfoot td { font-weight: 700; background: #fafbfa; }
 }
 .filters input[type=checkbox] { min-width: 0; }
 .stepper .step { white-space: normal; line-height: 1.2; }
+.lang-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.lang-switch button { border: 0; border-radius: 0; padding: 5px 10px; font-size: 12px; font-weight: 700; background: #fff; color: var(--muted); }
+.lang-switch button.on { background: var(--brand-dark); color: var(--accent); }
+.login-lang { position: fixed; top: 16px; right: 16px; }
+.login-lang .lang-switch { border-color: rgba(255,255,255,.25); }

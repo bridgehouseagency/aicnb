@@ -13,7 +13,7 @@ function expenseFields(t = {}) {
     { name: 'reference', label: 'Invoice / receipt #' },
     { name: 'due_date', label: 'Payment due', type: 'date' },
     { name: 'subtotal', label: 'Amount before tax ($)', type: 'money', required: true },
-    { name: 'tax', label: `HST / GST ($)`, type: 'money', help: `Auto-calculated at ${App.settings.tax_rate}% — edit if the receipt differs.` },
+    { name: 'tax', label: 'HST / GST ($)', type: 'money', help: T('Auto-calculated at {rate}% — edit if the receipt differs.', { rate: App.settings.tax_rate }) },
     { name: 'total', label: 'Total ($)', type: 'money', help: 'Leave blank to use amount + tax.' },
     { name: 'payment_method', label: 'Payment method', type: 'select', options: opt.list(PAYMENT_METHODS) }
   ];
@@ -127,7 +127,7 @@ route('/finance', async (view, _p, q) => {
   const counted = list.filter(r => r.status !== 'rejected');
   const s = k => counted.reduce((a, r) => a + (r[k] || 0), 0);
   if (kind === 'expense') {
-    view.appendChild(h('div', { class: 'stats' }, stat('Total (excl. rejected)', money(s('total')), `${counted.length} records`),
+    view.appendChild(h('div', { class: 'stats' }, stat('Total (excl. rejected)', money(s('total')), T('{n} records', { n: counted.length })),
       stat('HST / GST paid', money(s('tax'))), stat('Awaiting approval', money(list.filter(r => r.status === 'pending').reduce((a, r) => a + r.total, 0)), null, { href: '#/finance?status=pending' }),
       stat('Approved – to pay', money(list.filter(r => r.status === 'approved').reduce((a, r) => a + r.total, 0)), null, { href: '#/finance?status=approved' }),
       stat('Missing receipts', list.filter(r => !r.receipt_file && r.status !== 'rejected').length, null, { href: '#/finance?missing=1', warn: list.some(r => !r.receipt_file && r.status !== 'rejected') })));
@@ -137,7 +137,7 @@ route('/finance', async (view, _p, q) => {
   }
   const cols = [
     { label: 'Date', render: r => fmtDate(r.date) },
-    { label: 'Description', render: r => h('div', null, h('b', null, r.description || '—'), h('div', { class: 'muted' }, [r.category, r.reference && `#${r.reference}`].filter(Boolean).join(' · '))) },
+    { label: 'Description', render: r => h('div', null, h('b', null, r.description || '—'), h('div', { class: 'muted' }, [tr(r.category), r.reference && `#${r.reference}`].filter(Boolean).join(' · '))) },
     { label: kind === 'expense' ? 'Vendor / contractor' : 'Funder', render: r => (kind === 'expense' ? r.vendor_name : r.funder_name) || '—' },
     { label: 'Project', key: 'project_name' },
     kind === 'expense' ? { label: 'Tax', num: true, key: 'tax', render: r => money(r.tax) } : null,
@@ -167,16 +167,16 @@ route('/vendors', async (view, _p, q) => {
     actions: canWrite('vendors') ? h('button', { class: 'primary', onclick: () => formModal({ title: 'New vendor / contractor', fields: vendorFields(), values: { type: 'vendor' },
       onSubmit: async d => { await api('POST', '/vendors', d); invalidate('vendors'); rerender(); } }) }, '+ New') : null }));
   view.appendChild(tabs([{ key: '', label: 'All' }, { key: 'vendor', label: 'Vendors' }, { key: 'contractor', label: 'Contractors' }].map(t => ({ ...t, query: { type: t.key } })), q.type || '', '#/vendors'));
-  view.appendChild(card(null, table([{ label: 'Name', render: r => h('b', null, r.name) }, { label: 'Type', render: r => h('span', { class: 'badge ' + (r.type === 'contractor' ? 'blue' : '') }, r.type) },
+  view.appendChild(card(null, table([{ label: 'Name', render: r => h('b', null, r.name) }, { label: 'Type', render: r => h('span', { class: 'badge ' + (r.type === 'contractor' ? 'blue' : '') }, r.type === 'contractor' ? 'Contractor' : 'Vendor') },
     { label: 'Contact', render: r => [r.contact_name, r.email, r.phone].filter(Boolean).join(' · ') || '—' }, { label: 'HST #', key: 'hst_number' },
     { label: 'Total paid', num: true, render: r => money(r.total_paid) }], rows, { onClick: r => { location.hash = `#/vendors/${r.id}`; }, empty: 'No vendors yet.' })));
 });
 route('/vendors/:id', async (view, { id }) => {
   const [v, txs] = await Promise.all([GET(`/vendors/${id}`), GET(`/transactions?vendor_id=${id}`)]);
   view.appendChild(pageHead(v.name, { crumbs: [link('#/vendors', 'Vendors & contractors')], sub: v.type === 'contractor' ? 'Contractor' : 'Vendor',
-    actions: [h('button', { class: 'primary', onclick: () => newExpense({ vendor_id: v.id }) }, '+ Expense from this ' + v.type),
+    actions: [h('button', { class: 'primary', onclick: () => newExpense({ vendor_id: v.id }) }, v.type === 'contractor' ? '+ Expense from this contractor' : '+ Expense from this vendor'),
       canWrite('vendors') ? h('button', { onclick: () => formModal({ title: 'Edit', fields: vendorFields(), values: v, onSubmit: async d => { await api('PATCH', `/vendors/${v.id}`, d); invalidate('vendors'); rerender(); } }) }, 'Edit') : null,
-      canWrite('vendors') ? deleteBtn('vendors', v.id, v.type, () => { location.hash = '#/vendors'; }) : null] }));
+      canWrite('vendors') ? deleteBtn('vendors', v.id, v.type === 'contractor' ? 'contractor' : 'vendor', () => { location.hash = '#/vendors'; }) : null] }));
   view.appendChild(h('div', { class: 'grid side' }, card('Transactions', table([{ label: 'Date', render: r => fmtDate(r.date) }, { label: 'Description', key: 'description' },
     { label: 'Project', key: 'project_name' }, { label: 'Status', render: r => statusBadge('transactions', r.status) }, { label: 'Total', num: true, render: r => money(r.total) }], txs, { onClick: txDetail })),
   card('Details', kv([['Contact', v.contact_name], ['Email', v.email], ['Phone', v.phone], ['HST / BN', v.hst_number], ['Address', v.address], ['Total paid', money(v.total_paid)],

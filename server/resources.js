@@ -68,9 +68,9 @@ R.applications = {
     }
   },
   after(row, ctx) {
-    assignNotice(row, ctx, 'assigned_to', `You were assigned the funding application “${row.title}”`, `#/applications/${row.id}`);
+    assignNotice(row, ctx, 'assigned_to', { key: 'You were assigned the funding application “{title}”', params: { title: row.title } }, `#/applications/${row.id}`);
     if (ctx.old && ctx.old.status !== row.status && row.status === 'internal_review') {
-      notifyRole(['ceo', 'pm'], `Application “${row.title}” is ready for internal review`, `#/applications/${row.id}`, ctx.user.id);
+      notifyRole(['ceo', 'pm'], { key: 'Application “{title}” is ready for internal review', params: { title: row.title } }, `#/applications/${row.id}`, ctx.user.id);
     }
   }
 };
@@ -105,7 +105,7 @@ R.projects = {
     FROM projects t LEFT JOIN funders f ON f.id = t.funder_id LEFT JOIN users u ON u.id = t.manager_id`,
   moneyOut: ['spent', 'pending_spend', 'received'],
   order: "CASE t.status WHEN 'current' THEN 0 WHEN 'upcoming' THEN 1 WHEN 'on_hold' THEN 2 ELSE 3 END, t.start_date",
-  after(row, ctx) { assignNotice(row, ctx, 'manager_id', `You are now managing the project “${row.name}”`, `#/projects/${row.id}`); }
+  after(row, ctx) { assignNotice(row, ctx, 'manager_id', { key: 'You are now managing the project “{title}”', params: { title: row.name } }, `#/projects/${row.id}`); }
 };
 
 R.budget_lines = {
@@ -138,7 +138,7 @@ R.funder_reports = {
     if (data.status === 'submitted' && !data.submitted_date && !(ctx.old && ctx.old.submitted_date)) data.submitted_date = today();
     if (ctx.ownerOnly && data.status === 'accepted') throw httpError(403, 'Only a manager can mark a report accepted.');
   },
-  after(row, ctx) { assignNotice(row, ctx, 'assigned_to', `You were assigned the funder report “${row.title}”`, `#/projects/${row.project_id}`); }
+  after(row, ctx) { assignNotice(row, ctx, 'assigned_to', { key: 'You were assigned the funder report “{title}”', params: { title: row.title } }, `#/projects/${row.project_id}`); }
 };
 
 R.vendors = {
@@ -196,10 +196,10 @@ R.transactions = {
   },
   after(row, ctx) {
     if (!ctx.old && row.kind === 'expense' && row.status === 'pending' && ctx.user.role !== 'ceo') {
-      notifyRole(['ceo'], `Expense awaiting approval: ${row.description || 'expense'} ($${(row.total / 100).toFixed(2)})`, `#/finance?status=pending`, ctx.user.id);
+      notifyRole(['ceo'], { key: 'Expense awaiting approval: {title} ({amount})', params: { title: row.description || '', amount: row.total / 100 } }, `#/finance?status=pending`, ctx.user.id);
     }
     if (ctx.old && ctx.old.status !== row.status && ['approved', 'rejected'].includes(row.status) && row.created_by && row.created_by !== ctx.user.id) {
-      notify(row.created_by, `Your expense “${row.description || row.id}” was ${row.status}`, `#/finance`);
+      notify(row.created_by, { key: row.status === 'approved' ? 'Your expense “{title}” was approved' : 'Your expense “{title}” was rejected', params: { title: row.description || String(row.id) } }, `#/finance`);
     }
   }
 };
@@ -257,15 +257,15 @@ R.tasks = {
     if (ctx.ownerOnly && data.status === 'done') throw httpError(403, 'Submit the task for review; your manager will mark it done.');
   },
   after(row, ctx) {
-    assignNotice(row, ctx, 'assigned_to', `New task assigned to you: “${row.title}”`, `#/tasks/${row.id}`);
+    assignNotice(row, ctx, 'assigned_to', { key: 'New task assigned to you: “{title}”', params: { title: row.title } }, `#/tasks/${row.id}`);
     if (ctx.old && ctx.old.status !== row.status && row.status === 'submitted' && row.created_by && row.created_by !== ctx.user.id) {
-      notify(row.created_by, `${ctx.user.name} submitted “${row.title}” for review`, `#/tasks/${row.id}`);
+      notify(row.created_by, { key: '{name} submitted “{title}” for review', params: { name: ctx.user.name, title: row.title } }, `#/tasks/${row.id}`);
     }
     if (ctx.old && ctx.old.status !== row.status && row.status === 'blocked' && row.created_by && row.created_by !== ctx.user.id) {
-      notify(row.created_by, `${ctx.user.name} marked “${row.title}” as blocked`, `#/tasks/${row.id}`);
+      notify(row.created_by, { key: '{name} marked “{title}” as blocked', params: { name: ctx.user.name, title: row.title } }, `#/tasks/${row.id}`);
     }
     if (ctx.old && ctx.old.status !== row.status && row.status === 'done' && row.assigned_to && row.assigned_to !== ctx.user.id) {
-      notify(row.assigned_to, `“${row.title}” was marked done — thank you!`, `#/tasks/${row.id}`);
+      notify(row.assigned_to, { key: '“{title}” was marked done — thank you!', params: { title: row.title } }, `#/tasks/${row.id}`);
     }
   }
 };
@@ -405,7 +405,7 @@ function router() {
     });
     const row = get(`SELECT * FROM ${def.table} WHERE id = ?`, id);
     if (def.after) def.after(row, ctx);
-    logActivity(req.user.id, 'created', def.table, id, `Created ${def.label} “${row[def.titleField] || id}”`);
+    logActivity(req.user.id, 'created', def.table, id, { key: 'Created {entity} “{title}”', params: { entity: def.label, title: row[def.titleField] || String(id) } });
     res.status(201).json(present(def, fetchOne(def, req.user, id) || row));
   });
 
@@ -440,8 +440,10 @@ function router() {
     if (def.after) def.after(row, ctx);
     const changed = cols.filter(c => c !== 'updated_at' && old[c] !== row[c]);
     if (changed.length) {
-      const statusNote = changed.includes('status') ? ` (status: ${old.status} → ${row.status})` : '';
-      logActivity(req.user.id, 'updated', def.table, id, `Updated ${def.label} “${row[def.titleField] || id}”${statusNote}`);
+      const params = { entity: def.label, title: row[def.titleField] || String(id), table: def.table };
+      logActivity(req.user.id, 'updated', def.table, id, changed.includes('status')
+        ? { key: 'Updated {entity} “{title}” (status: {from} → {to})', params: { ...params, from: old.status, to: row.status } }
+        : { key: 'Updated {entity} “{title}”', params });
     }
     res.json(present(def, fetchOne(def, req.user, id) || row));
   });
@@ -456,7 +458,7 @@ function router() {
     if (def.beforeDelete) def.beforeDelete(old, { user: req.user });
     run(`DELETE FROM ${def.table} WHERE id = ?`, id);
     if (def.table === 'tasks' || def.table === 'applications') run('DELETE FROM comments WHERE entity = ? AND entity_id = ?', def.table, id);
-    logActivity(req.user.id, 'deleted', def.table, id, `Deleted ${def.label} “${old[def.titleField] || id}”`);
+    logActivity(req.user.id, 'deleted', def.table, id, { key: 'Deleted {entity} “{title}”', params: { entity: def.label, title: old[def.titleField] || String(id) } });
     res.json({ ok: true });
   });
 
