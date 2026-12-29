@@ -9,9 +9,9 @@ const auth = require('./auth');
 const { R, router: resourceRouter, fetchOne, present, httpError, today } = require('./resources');
 const { logActivity, notify } = require('./events');
 const backup = require('./backup');
+const documents = require('./documents');
 
-const UPLOAD_DIR = process.env.AICNB_UPLOADS || path.join(__dirname, '..', 'uploads');
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const UPLOAD_DIR = documents.UPLOAD_DIR;
 
 const ALLOWED_MIME = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/gif']);
 const upload = multer({
@@ -242,6 +242,30 @@ function createApp() {
     res.status(201).json(present(R.projects, fetchOne(R.projects, req.user, pid)));
   });
 
+  // ---------- Executive Director review of an application ----------
+  api.post('/applications/:id/review', auth.requireCap('review_applications'), (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const a = get('SELECT * FROM applications WHERE id = ?', id);
+    if (!a) throw httpError(404, 'Not found.');
+    const { decision, message } = req.body || {};
+    if (!['approved', 'changes_requested'].includes(decision)) throw httpError(400, 'Choose approve or request changes.');
+    if (!['prospect', 'drafting', 'internal_review'].includes(a.status)) throw httpError(400, 'This application has already been submitted.');
+    const note = message ? String(message).trim().slice(0, 5000) : null;
+    if (decision === 'changes_requested' && !note) throw httpError(400, 'Explain what needs to change.');
+    const now = new Date().toISOString();
+    run(`UPDATE applications SET review_decision = ?, review_note = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?${decision === 'changes_requested' ? ", status = 'drafting'" : ''} WHERE id = ?`,
+      decision, note, req.user.id, now, now, id);
+    if (note) run('INSERT INTO comments (entity, entity_id, user_id, body) VALUES (?, ?, ?, ?)', 'applications', id, req.user.id, note);
+    const msg = decision === 'approved'
+      ? { key: '{name} approved “{title}” for submission', params: { name: req.user.name, title: a.title } }
+      : { key: '{name} requested changes to “{title}”', params: { name: req.user.name, title: a.title } };
+    for (const p of new Set([a.assigned_to, a.created_by].filter(x => x && x !== req.user.id))) notify(p, msg, `#/applications/${id}`);
+    logActivity(req.user.id, 'reviewed', 'applications', id, decision === 'approved'
+      ? { key: 'Approved “{title}” for submission', params: { title: a.title } }
+      : { key: 'Requested changes to “{title}”', params: { title: a.title } });
+    res.json(present(R.applications, fetchOne(R.applications, req.user, id)));
+  });
+
   // ---------- receipts ----------
   api.post('/transactions/:id/receipt', auth.requireCap('finance'), upload.single('file'), (req, res) => {
     const id = parseInt(req.params.id, 10);
@@ -271,6 +295,11 @@ function createApp() {
           LEFT JOIN funders f ON f.id = t.funder_id LEFT JOIN users u ON u.id = t.assigned_to
           WHERE t.deadline IS NOT NULL AND t.status IN ('prospect','drafting','internal_review')${sc}`)) {
         push('application', a.title, a.deadline, { id: a.id, link: `#/applications/${a.id}`, status: a.status, who: a.assigned_name, context: a.funder_name });
+      }
+      for (const a of all(`SELECT t.id, t.title, t.follow_up_date, t.status, f.name AS funder_name, u.name AS assigned_name FROM applications t
+          LEFT JOIN funders f ON f.id = t.funder_id LEFT JOIN users u ON u.id = t.assigned_to
+          WHERE t.follow_up_date IS NOT NULL AND t.status IN ('submitted','under_review')${sc}`)) {
+        push('follow_up', a.title, a.follow_up_date, { id: a.id, link: `#/applications/${a.id}`, status: a.status, who: a.assigned_name, context: a.funder_name });
       }
     }
     if (R.funder_reports.read.includes(user.role)) {
@@ -340,6 +369,12 @@ function createApp() {
           (SELECT COALESCE(SUM(amount_awarded),0) FROM applications WHERE status='approved' AND COALESCE(decision_date, updated_at, created_at) BETWEEN ? AND ?) AS awarded`,
         fy.from, fy.to, fy.from, fy.to, fy.from, fy.to + ' 23:59:59');
       out.fiscal = { ...fy, received: cents(f.received), spent: cents(f.spent), awarded: cents(f.awarded) };
+    }
+    if (auth.can(u, 'review_applications')) {
+      out.applications_to_review = all(`SELECT t.id, t.title, t.deadline, f.name AS funder_name, us.name AS assigned_name, t.updated_at,
+          (SELECT COUNT(DISTINCT d.doc_key) FROM documents d WHERE d.entity = 'applications' AND d.entity_id = t.id) AS document_count
+        FROM applications t LEFT JOIN funders f ON f.id = t.funder_id LEFT JOIN users us ON us.id = t.assigned_to
+        WHERE t.status = 'internal_review' ORDER BY CASE WHEN t.deadline IS NULL THEN 1 ELSE 0 END, t.deadline`);
     }
     if (u.role === 'ceo') {
       out.recent_activity = all(`SELECT a.*, u.name AS user_name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id
@@ -457,16 +492,17 @@ function createApp() {
   });
 
   app.use('/api', api);
+  api.use(documents.router());
   api.use(resourceRouter());
 
   app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html' }));
 
   // Errors → JSON
   app.use((err, _req, res, _next) => {
-    if (err && err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'File is too large (10 MB max).' });
+    if (err && err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: _req.path.startsWith('/api/documents') ? 'File is too large (25 MB max).' : 'File is too large (10 MB max).' });
     const status = err.status || (err.code === 'ERR_SQLITE_ERROR' && /constraint/i.test(err.message) ? 400 : 500);
     if (status >= 500) console.error(err);
-    res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server.' : err.message });
+    res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server.' : err.message, ...(status < 500 && err.extra ? err.extra : {}) });
   });
   return app;
 }

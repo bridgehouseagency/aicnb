@@ -4,6 +4,12 @@
 const { get, run, tx } = require('./db');
 const { hashPassword } = require('./auth');
 const { notify, logActivity } = require('./events');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { UPLOAD_DIR } = require('./documents');
+const { buildDocx } = require('./docx');
+const { proposalBlocks } = require('./proposal-template');
 
 if (get('SELECT 1 AS x FROM funders LIMIT 1')) {
   console.error('The database already has data — demo seed skipped. Delete data/aicnb.db to start over.');
@@ -140,6 +146,20 @@ tx(() => {
   task('Reconcile Q3 bank statements', users.finance, d(10), 'in_progress', { by: users.ceo });
   task('Translate flyers into French', users.intern2, d(-15), 'done', { project: P.newcomer });
   task('Research new funders for 2027 newcomer programming', users.intern, d(20), 'blocked', { desc: 'Waiting on list of past funders from the CEO.' });
+
+  // A Word narrative in two versions, waiting for the Executive Director's review.
+  const a2 = get('SELECT a.*, f.name AS funder_name FROM applications a LEFT JOIN funders f ON f.id = a.funder_id WHERE a.id = ?', A.a2);
+  const { blocks, footerText } = proposalBlocks(a2, { lang: 'fr', orgName: 'AIAC-NB — Association Initiatives Afro-Canadiennes du Nouveau-Brunswick', preparedBy: 'Fatou Ndiaye' });
+  const docKey = crypto.randomUUID();
+  [['Créé à partir du modèle standard', 3], ['Sections 1 à 5 rédigées; le budget reste à vérifier.', 1]].forEach(([note, daysAgo], i) => {
+    const buf = buildDocx({ title: a2.title, blocks, footerText, lang: 'fr', author: 'Fatou Ndiaye' });
+    const file = 'doc-' + crypto.randomBytes(16).toString('hex') + '.docx';
+    fs.writeFileSync(path.join(UPLOAD_DIR, file), buf);
+    run(`INSERT INTO documents (doc_key, entity, entity_id, name, version, file, original_name, size, note, uploaded_by, created_at)
+      VALUES (?, 'applications', ?, 'Texte de la demande', ?, ?, 'Texte de la demande.docx', ?, ?, ?, datetime('now', ?))`,
+    docKey, A.a2, i + 1, file, buf.length, note, users.intern, `-${daysAgo} days`);
+  });
+  notify(users.ceo, { key: 'Application “{title}” is ready for internal review', params: { title: a2.title } }, `#/applications/${A.a2}`);
 
   notify(users.intern, { key: 'New task assigned to you: “{title}”', params: { title: 'Draft project narrative for Women Entrepreneurs Network' } }, '#/tasks');
   notify(users.ceo, { key: 'Expense awaiting approval: {title} ({amount})', params: { title: 'Catering – mentorship evening', amount: 747.5 } }, '#/finance?status=pending');

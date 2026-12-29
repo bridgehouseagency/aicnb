@@ -23,6 +23,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  *   before(data, ctx) / after(row, ctx): hooks
  */
 const R = {};
+// Other modules can react to deletions (e.g. remove attached documents).
+const hooks = { deleted: [] };
 
 R.funders = {
   table: 'funders', label: 'funder', titleField: 'name',
@@ -46,17 +48,18 @@ R.applications = {
     title: 'text', funder_id: 'fk:funders', program_name: 'text', assigned_to: 'fk:users',
     amount_requested: 'money', amount_awarded: 'money', deadline: 'date', submitted_date: 'date', decision_date: 'date',
     status: 'enum:prospect,drafting,internal_review,submitted,under_review,approved,declined,withdrawn',
-    priority: 'enum:low,normal,high', project_id: 'fk:projects', notes: 'text'
+    priority: 'enum:low,normal,high', project_id: 'fk:projects', notes: 'text', follow_up_date: 'date'
   },
   required: ['title'],
   read: EVERYONE, write: MANAGERS,
   scope: u => (u.role === 'intern' ? { sql: 't.assigned_to = ?', params: [u.id] } : null),
-  ownerEdit: { roles: ['intern', 'finance'], field: 'assigned_to', fields: ['status', 'notes', 'submitted_date', 'program_name'] },
-  select: `SELECT t.*, f.name AS funder_name, u.name AS assigned_name, p.name AS project_name,
+  ownerEdit: { roles: ['intern', 'finance'], field: 'assigned_to', fields: ['status', 'notes', 'submitted_date', 'program_name', 'follow_up_date'] },
+  select: `SELECT t.*, f.name AS funder_name, u.name AS assigned_name, p.name AS project_name, rv.name AS reviewed_by_name,
+      (SELECT COUNT(DISTINCT d.doc_key) FROM documents d WHERE d.entity = 'applications' AND d.entity_id = t.id) AS document_count,
       (SELECT COUNT(*) FROM application_checklist c WHERE c.application_id = t.id) AS checklist_total,
       (SELECT COUNT(*) FROM application_checklist c WHERE c.application_id = t.id AND c.done = 1) AS checklist_done
     FROM applications t LEFT JOIN funders f ON f.id = t.funder_id LEFT JOIN users u ON u.id = t.assigned_to
-    LEFT JOIN projects p ON p.id = t.project_id`,
+    LEFT JOIN projects p ON p.id = t.project_id LEFT JOIN users rv ON rv.id = t.reviewed_by`,
   order: "CASE WHEN t.deadline IS NULL THEN 1 ELSE 0 END, t.deadline",
   before(data, ctx) {
     if (data.status === 'submitted' && !data.submitted_date && !(ctx.old && ctx.old.submitted_date)) {
@@ -70,6 +73,8 @@ R.applications = {
   after(row, ctx) {
     assignNotice(row, ctx, 'assigned_to', { key: 'You were assigned the funding application “{title}”', params: { title: row.title } }, `#/applications/${row.id}`);
     if (ctx.old && ctx.old.status !== row.status && row.status === 'internal_review') {
+      // A new review round: clear the previous decision.
+      run('UPDATE applications SET review_decision = NULL, review_note = NULL, reviewed_by = NULL, reviewed_at = NULL WHERE id = ?', row.id);
       notifyRole(['ceo', 'pm'], { key: 'Application “{title}” is ready for internal review', params: { title: row.title } }, `#/applications/${row.id}`, ctx.user.id);
     }
   }
@@ -458,6 +463,7 @@ function router() {
     if (def.beforeDelete) def.beforeDelete(old, { user: req.user });
     run(`DELETE FROM ${def.table} WHERE id = ?`, id);
     if (def.table === 'tasks' || def.table === 'applications') run('DELETE FROM comments WHERE entity = ? AND entity_id = ?', def.table, id);
+    for (const fn of hooks.deleted) fn(def.table, id);
     logActivity(req.user.id, 'deleted', def.table, id, { key: 'Deleted {entity} “{title}”', params: { entity: def.label, title: old[def.titleField] || String(id) } });
     res.json({ ok: true });
   });
@@ -471,4 +477,4 @@ function hasColumn(table, col) {
   return columnCache[table].has(col);
 }
 
-module.exports = { R, router, fetchOne, present, httpError, today, STAFF, EVERYONE, MANAGERS };
+module.exports = { R, hooks, router, fetchOne, present, httpError, today, STAFF, EVERYONE, MANAGERS };

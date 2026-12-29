@@ -15,6 +15,8 @@ To correct or improve a French translation, edit `public/js/i18n-fr.js`. Each li
 | **Dashboard** | A home page for each role: my tasks, my applications with countdowns, upcoming deadlines, expenses waiting for approval (CEO), fiscal-year totals and recent team activity. |
 | **Deadlines** | One countdown list of everything with a date: application deadlines, funder reports, tasks, bills due and project end dates. |
 | **Applications** | Each funding application moves through *Prospect → Drafting → Internal review → Submitted → Under funder review → Approved/Declined*. Tabs: Upcoming, In progress, Submitted, Finished. You can filter or group by funder. Each application has a days-left countdown, a standard checklist with a progress bar, related tasks and comments. An approved application becomes a project in one click. |
+| **Preparing an application in Word** | Each application has a **Documents** area. *New from Word template* creates a ready-to-fill Word file (cover page with the funder, amount and deadline, then the 10 usual sections with guidance, in French or English). People click **Edit** to download it, which shows the others "Fatou is editing" so nobody works on an old copy, write in Word, then **Upload new version**. Every version is kept with who uploaded it and what changed. Other files (budget, letters of support) and OneDrive/SharePoint links, for live co-editing in Microsoft 365, can be added too. Projects have the same Documents area for work plans, contracts and reports. |
+| **Executive Director review** | When the documents are ready, the writer clicks **Send to Executive Director for review**. The ED sees it on their dashboard, reads or edits the documents (uploading their version, or using Word comments and track changes), then **Approves for submission** or **Requests changes** with a message. The writer is notified, and the decision shows on the application. Marking an application as submitted without approval asks for confirmation. After submission, a **follow-up date** with the funder appears in Deadlines. |
 | **Funders** | Every funder, with totals requested, awarded and actually received, plus their applications, projects and payments. |
 | **Projects** | Upcoming, current, on-hold and completed projects. Each has a budget by category compared with actual spending, deadlines for reports owed to the funder, tasks, linked programs, transactions and comments. |
 | **Community programs** | The services we deliver. Staff log each session with attendance, first-time participants, volunteers and volunteer hours, so the reach numbers for funder reports are always ready. |
@@ -98,7 +100,10 @@ See **[DEPLOY.md](DEPLOY.md)** for the step-by-step guide. In short:
 ```
 server/
   index.js        start-up and first CEO account
-  app.js          auth, users, dashboard, deadlines, reports, team, receipts, comments
+  app.js          auth, users, dashboard, deadlines, reports, team, receipts, comments, ED review
+  documents.js    documents with versions and "I'm editing" markers
+  docx.js         Word (.docx) file builder, no dependencies
+  proposal-template.js  the standard application outline (fr/en)
   resources.js    tables, field rules, role permissions and workflows (generic CRUD)
   auth.js         roles, sessions, password rules, login throttling
   db.js           SQLite schema and default settings
@@ -108,15 +113,17 @@ public/
   index.html, styles.css
   js/i18n-fr.js         French translations (English text → French)
   js/core.js            helpers, translation, router, layout, forms
+  js/documents.js       Documents panel and Executive Director review
   js/pages-work.js      dashboard, deadlines, applications, funders, projects, programs, tasks
   js/pages-finance.js   expenses, income, vendors
   js/pages-admin.js     reports, team, activity, users, settings, profile
-test/api.test.js  permission and workflow tests
+test/api.test.js        permission and workflow tests
+test/documents.test.js  documents, versions, review and follow-ups
 ```
 
 ## Ideas for next steps
 
 - Email reminders, such as 7 days and 1 day before a deadline and when a task is assigned.
-- A document library per project (agreements, signed contracts, final reports).
+- Microsoft 365 sign-in, to open documents directly in Word Online without downloading.
 - Participant and volunteer registry with consent, for richer demographic reporting.
 - Membership and donation tracking with tax receipts, if AIAC-NB becomes a registered charity.

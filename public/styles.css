@@ -242,3 +242,20 @@ tfoot td { font-weight: 700; background: #fafbfa; }
 .lang-switch button.on { background: var(--brand-dark); color: var(--accent); }
 .login-lang { position: fixed; top: 16px; right: 16px; }
 .login-lang .lang-switch { border-color: rgba(255,255,255,.25); }
+
+/* Documents (Word files with versions) */
+.list.docs li.doc { align-items: flex-start; gap: 12px; }
+.doc-icon { font-size: 22px; line-height: 1; padding-top: 2px; }
+.doc .title .badge { margin-left: 2px; }
+.doc-note { font-size: 13px; color: #4a554f; font-style: italic; margin-top: 2px; }
+.doc-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 330px; }
+.versions { list-style: none; margin: 8px 0 0; padding: 8px 10px; background: var(--grey-soft); border-radius: 8px; font-size: 13px; }
+.versions li { padding: 2px 0; border: 0; display: block; }
+@media (max-width: 700px) { .list.docs li.doc { flex-wrap: wrap; } .doc-actions { justify-content: flex-start; max-width: none; } }
+
+/* Executive Director review */
+.review-banner { border-radius: 8px; padding: 10px 14px; margin-top: 10px; }
+.review-banner.ok { background: var(--green-soft); color: var(--green); }
+.review-banner.changes { background: var(--orange-soft); color: #6b3a00; }
+.review-banner .prewrap { color: var(--text); }
+.review-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 8px; }

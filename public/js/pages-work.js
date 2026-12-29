@@ -53,6 +53,13 @@ route('/', async view => {
         h('button', { class: 'small primary', onclick: () => approveExpense(t.id, 'approved') }, 'Approve'))))));
   }
 
+  if (d.applications_to_review && d.applications_to_review.length) {
+    left.appendChild(card(T('Applications waiting for your review ({n})', { n: d.applications_to_review.length }), h('ul', { class: 'list' }, d.applications_to_review.map(a =>
+      h('li', null, countdown(a.deadline), h('div', { class: 'grow' }, h('a', { class: 'title', href: `#/applications/${a.id}` }, a.title),
+        h('div', { class: 'meta' }, [a.funder_name, a.assigned_name, T(a.document_count === 1 ? '{n} document' : '{n} documents', { n: a.document_count })].filter(Boolean).join(' · '))),
+        h('a', { class: 'btn small primary', href: `#/applications/${a.id}` }, 'Review'))))));
+  }
+
   if (d.my_applications.length) {
     left.appendChild(card('My funding applications', h('ul', { class: 'list' }, d.my_applications.map(a =>
       h('li', null, countdown(a.deadline), h('div', { class: 'grow' }, h('a', { class: 'title', href: `#/applications/${a.id}` }, a.title),
@@ -89,7 +96,7 @@ async function approveExpense(id, status) {
   catch (e) { toast(e.message, true); }
 }
 
-const DEADLINE_TYPES = { application: ['Application', 'brand'], report: ['Funder report', 'orange'], task: ['Task', ''], project_end: ['Project end', 'blue'], bill: ['Bill due', 'red'] };
+const DEADLINE_TYPES = { application: ['Application', 'brand'], report: ['Funder report', 'orange'], task: ['Task', ''], project_end: ['Project end', 'blue'], bill: ['Bill due', 'red'], follow_up: ['Follow-up with funder', 'green'] };
 function deadlineList(items) {
   if (!items.length) return h('div', { class: 'empty' }, 'No deadlines coming up.');
   return h('ul', { class: 'list' }, items.map(i => h('li', null, countdown(i.date),
@@ -126,6 +133,7 @@ function applicationFields(a = {}) {
       { name: 'status', label: 'Status', type: 'select', options: statusOptions('applications', ['prospect', 'drafting', 'internal_review', 'submitted']), required: true },
       { name: 'submitted_date', label: 'Date submitted', type: 'date' },
       { name: 'program_name', label: 'Funding program / stream', type: 'text' },
+      FOLLOW_UP_FIELD,
       { name: 'notes', label: 'Notes', type: 'textarea' }
     ];
   }
@@ -141,9 +149,11 @@ function applicationFields(a = {}) {
     { name: 'amount_awarded', label: 'Amount awarded ($)', type: 'money', help: 'Fill in once the funder approves.' },
     { name: 'submitted_date', label: 'Date submitted', type: 'date' },
     { name: 'decision_date', label: 'Decision date', type: 'date' },
+    FOLLOW_UP_FIELD,
     { name: 'notes', label: 'Notes', type: 'textarea' }
   ];
 }
+const FOLLOW_UP_FIELD = { name: 'follow_up_date', label: 'Next follow-up with the funder', type: 'date', help: 'After submitting: when to check in with the funder. It shows in Deadlines.' };
 function newApplication(defaults = {}) {
   const tpl = h('label', { class: 'row-flex', style: { marginBottom: '10px' } }, h('input', { type: 'checkbox', id: 'use-tpl', checked: true }), ' Add the standard application checklist');
   formModal({ title: 'New funding application', fields: applicationFields(), values: { status: 'prospect', priority: 'normal', ...defaults }, extra: tpl,
@@ -175,9 +185,11 @@ route('/applications', async (view, _p, q) => {
 
   const cols = [
     { label: 'Deadline', render: r => countdown(r.deadline, { done: !OPEN_APP.includes(r.status) }) },
-    { label: 'Application', render: r => h('div', null, h('b', null, r.title), h('div', { class: 'muted' }, [r.funder_name, r.program_name].filter(Boolean).join(' · ') || '—')) },
+    { label: 'Application', render: r => h('div', null, h('b', null, r.title), h('div', { class: 'muted' }, [r.funder_name, r.program_name, r.document_count ? `📝 ${r.document_count}` : null].filter(Boolean).join(' · ') || '—')) },
     { label: 'Assigned to', key: 'assigned_name' },
-    { label: 'Status', render: r => statusBadge('applications', r.status) },
+    { label: 'Status', render: r => h('div', null, statusBadge('applications', r.status),
+      r.review_decision === 'approved' && OPEN_APP.includes(r.status) ? h('div', null, h('span', { class: 'badge green' }, '✓ ED approved')) : null,
+      r.review_decision === 'changes_requested' && r.status === 'drafting' ? h('div', null, h('span', { class: 'badge orange' }, 'Changes requested')) : null) },
     { label: 'Progress', render: r => h('div', { style: { width: '130px' } }, progressBar(r.checklist_done, r.checklist_total)) },
     { label: 'Requested', num: true, render: r => money(r.amount_requested) },
     tab.key === 'finished' || tab.key === 'all' ? { label: 'Awarded', num: true, render: r => (r.status === 'approved' ? money(r.amount_awarded) : '—') } : null
@@ -236,13 +248,14 @@ route('/applications/:id', async (view, { id }) => {
     write && !['approved', 'declined', 'withdrawn'].includes(a.status) ? h('div', { class: 'row-flex' },
       h('button', { class: 'small', onclick: () => recordDecision(a, 'approved') }, '✓ Record approval'),
       h('button', { class: 'small', onclick: () => recordDecision(a, 'declined') }, '✗ Declined'),
-      h('button', { class: 'small', onclick: () => setAppStatus(a, 'withdrawn') }, 'Withdraw')) : null)));
+      h('button', { class: 'small', onclick: () => setAppStatus(a, 'withdrawn') }, 'Withdraw')) : null), reviewPanel(a, editable)));
 
   const info = card('Details', kv([
     ['Funder', a.funder_name ? link(`#/funders/${a.funder_id}`, a.funder_name) : '—'], ['Program / stream', a.program_name],
     ['Assigned to', a.assigned_name], ['Priority', statusBadge('priority', a.priority)], ['Amount requested', money(a.amount_requested)],
     a.status === 'approved' ? ['Amount awarded', money(a.amount_awarded)] : null, ['Deadline', fmtDate(a.deadline)],
     ['Submitted', fmtDate(a.submitted_date)], ['Decision', fmtDate(a.decision_date)],
+    a.follow_up_date ? ['Next follow-up', fmtDate(a.follow_up_date)] : null,
     a.project_id ? ['Project', link(`#/projects/${a.project_id}`, a.project_name)] : null,
     ['Notes', a.notes ? h('div', { class: 'prewrap' }, a.notes) : '—']
   ]));
@@ -269,10 +282,12 @@ route('/applications/:id', async (view, { id }) => {
   const taskCard = App.res.tasks.read ? card('Related tasks', taskMiniList(tasks),
     canWrite('tasks') ? h('button', { class: 'small', onclick: () => newTask({ application_id: a.id, assigned_to: a.assigned_to, due_date: a.deadline }) }, '+ Task') : null) : null;
 
-  view.appendChild(h('div', { class: 'grid side mt' }, h('div', null, checklistCard, taskCard, commentsBox('applications', a.id)), h('div', null, info)));
+  view.appendChild(h('div', { class: 'grid side mt' }, h('div', null, documentsCard('applications', a), checklistCard, taskCard, commentsBox('applications', a.id)), h('div', null, info)));
 });
 
 async function setAppStatus(a, status) {
+  if (status === 'submitted' && a.review_decision !== 'approved' &&
+      !(await confirmBox('The Executive Director has not approved this application yet. Mark it as submitted anyway?', { okLabel: 'Mark as submitted' }))) return;
   try { await api('PATCH', `/applications/${a.id}`, { status }); invalidate('applications'); toast(T('Moved to {status}', { status: tr(STATUS.applications[status][0]) })); rerender(); }
   catch (e) { toast(e.message, true); }
 }
@@ -424,6 +439,7 @@ route('/projects/:id', async (view, { id }) => {
     { label: 'Vendor / funder', render: r => r.vendor_name || r.funder_name || '—' }, { label: 'Status', render: r => statusBadge('transactions', r.status) },
     { label: 'Amount', num: true, render: r => h('span', { style: { color: r.kind === 'income' ? 'var(--green)' : null } }, (r.kind === 'income' ? '+' : '') + money(r.total)) }], txs.slice(0, 15)),
     h('a', { class: 'btn small', href: `#/finance?project_id=${p.id}` }, 'All transactions')));
+  left.appendChild(documentsCard('projects', p));
   left.appendChild(commentsBox('projects', p.id));
 
   right.appendChild(card('About', kv([['Funder', p.funder_id ? link(`#/funders/${p.funder_id}`, p.funder_name) : '—'], ['Manager', p.manager_name],

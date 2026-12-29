@@ -23,6 +23,7 @@ const CAPS = {
   users: ['ceo'],
   settings: ['ceo'],
   approve_expenses: ['ceo'],
+  review_applications: ['ceo'],
   finance: ['ceo', 'admin', 'finance']
 };
 

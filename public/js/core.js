@@ -73,7 +73,11 @@ async function api(method, url, body) {
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (res.status === 401 && !url.startsWith('/auth/login')) { App.me = null; location.hash = '#/login'; throw new Error('Please sign in.'); }
-  if (!res.ok) throw new Error(tr((data && data.error) || T('Request failed ({n})', { n: res.status })));
+  if (!res.ok) {
+    const e = new Error(tr((data && data.error) || T('Request failed ({n})', { n: res.status })));
+    e.status = res.status; e.data = data || {};
+    throw e;
+  }
   return data;
 }
 const GET = url => api('GET', url);

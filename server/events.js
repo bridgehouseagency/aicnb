@@ -20,7 +20,8 @@ function notify(userId, msg, link) {
 
 function notifyRole(roles, msg, link, exceptUserId) {
   const rows = all(`SELECT id FROM users WHERE active = 1 AND role IN (${roles.map(() => '?').join(',')})`, ...roles);
-  for (const r of rows) if (r.id !== exceptUserId) notify(r.id, msg, link);
+  const except = new Set([].concat(exceptUserId ?? []));
+  for (const r of rows) if (!except.has(r.id)) notify(r.id, msg, link);
 }
 
 function logActivity(userId, action, entity, entityId, msg) {

@@ -236,6 +236,30 @@ CREATE TABLE IF NOT EXISTS activity_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS documents (
+  id INTEGER PRIMARY KEY,
+  doc_key TEXT NOT NULL,
+  entity TEXT NOT NULL CHECK (entity IN ('applications','projects')),
+  entity_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  file TEXT,
+  original_name TEXT,
+  size INTEGER,
+  url TEXT,
+  note TEXT,
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (doc_key, version)
+);
+
+CREATE TABLE IF NOT EXISTS document_locks (
+  doc_key TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  since TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_documents ON documents(entity, entity_id);
 CREATE INDEX IF NOT EXISTS idx_app_funder ON applications(funder_id);
 CREATE INDEX IF NOT EXISTS idx_app_assigned ON applications(assigned_to);
 CREATE INDEX IF NOT EXISTS idx_tasks_assigned ON tasks(assigned_to);
@@ -255,6 +279,11 @@ addColumn('notifications', 'msg_key', 'TEXT');
 addColumn('notifications', 'msg_params', 'TEXT');
 addColumn('activity_log', 'msg_key', 'TEXT');
 addColumn('activity_log', 'msg_params', 'TEXT');
+addColumn('applications', 'follow_up_date', 'TEXT');
+addColumn('applications', 'review_decision', "TEXT CHECK (review_decision IN ('approved','changes_requested'))");
+addColumn('applications', 'review_note', 'TEXT');
+addColumn('applications', 'reviewed_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+addColumn('applications', 'reviewed_at', 'TEXT');
 
 const DEFAULT_SETTINGS = {
   default_lang: 'fr',        // interface language for users who have not chosen one
